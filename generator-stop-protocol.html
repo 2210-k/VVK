@@ -3,221 +3,326 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Генератор Протокола об остановке ТС</title>
+    <title>Протокол об остановке ТС</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-    <script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        :root { --bg: #f3f4f6; --card: #fff; --text: #1f2937; --muted: #6b7280; --primary: #1e3a8a; --success: #10b981; --border: #e2e8f0; }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
-        .container { max-width: 900px; margin: 0 auto; background: var(--card); padding: 30px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.08); }
-        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid var(--primary); padding-bottom: 15px; }
-        .header h1 { font-size: 22px; color: var(--primary); }
-        .btn { padding: 10px 18px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
-        .btn-primary { background: var(--primary); color: white; }
-        .btn-secondary { background: #e2e8f0; color: #333; }
-        .btn-success { background: var(--success); color: white; }
-        
-        .section-title { font-size: 13px; font-weight: 700; color: var(--primary); text-transform: uppercase; margin: 25px 0 15px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
-        .row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
-        .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
-        .form-group { margin-bottom: 15px; }
-        .form-group label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
-        .form-control { width: 100%; padding: 12px; background: #f9fafb; border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: inherit; font-size: 14px; outline: none; }
-        .form-control:focus { border-color: var(--primary); background: white; }
-        .form-select { width: 100%; padding: 8px; background: #eef5ff; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 5px; font-size: 12px; font-weight: bold; cursor: pointer; }
-        textarea.form-control { resize: vertical; min-height: 60px; }
-        
-        .preview-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 3000; flex-direction: column; padding: 20px; }
-        .preview-modal.active { display: flex; }
-        .preview-header { display: flex; justify-content: space-between; align-items: center; color: white; margin-bottom: 10px; }
-        .preview-body { flex: 1; background: #555; overflow: auto; padding: 10px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+        body { font-family: sans-serif; background: #f4f4f9; padding: 15px; margin: 0; }
+        .container { max-width: 900px; margin: 0 auto; background: white; padding: 25px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .form-group { margin-bottom: 15px; position: relative; }
+        label { display: block; font-weight: bold; margin-bottom: 5px; font-size: 14px; }
+        input[type="text"], input[type="number"], textarea, select {
+            width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px;
+            box-sizing: border-box; font-size: 15px; font-family: inherit;
+        }
+        textarea { resize: vertical; height: 60px; }
+        .form-select { background-color: #eef5ff; font-weight: bold; margin-bottom: 5px; cursor: pointer; }
+        button[type="submit"] { background: #0056b3; color: white; border: none; padding: 15px; font-size: 16px; border-radius: 4px; cursor: pointer; width: 100%; margin-top: 20px; font-weight: bold; }
+        button[type="submit"]:disabled { background: #ccc; }
+        .row { display: flex; gap: 15px; flex-wrap: wrap; }
+        .row > .form-group { flex: 1; min-width: 140px; }
+        .date-group { display: flex; gap: 5px; }
+        .date-group input, .date-group select { text-align: center; }
+        .date-group .part { flex: 1; }
+        .back-btn { display: inline-block; margin-bottom: 20px; color: #0056b3; text-decoration: none; font-weight: bold; }
+        .section-title { background: #e2e8f0; padding: 8px 12px; border-radius: 4px; margin: 20px 0 12px; font-weight: bold; color: #1e3a8a; font-size: 14px; }
+
+        #preview-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center; flex-direction: column; }
+        .preview-container { width: 95%; height: 95%; background: white; border-radius: 8px; display: flex; flex-direction: column; overflow: hidden; }
+        .preview-header { padding: 15px 20px; background: #f8fafc; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #ddd; flex-wrap: wrap; gap: 10px; }
+        .preview-iframe { flex: 1; width: 100%; border: none; }
+        .btn-preview { border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .btn-dl { background: #10b981; color: white; }
+        .btn-close { background: #ef4444; color: white; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <div class="header">
-        <h1>Протокол об остановке ТС</h1>
-        <div style="display:flex; gap:10px;">
-            <button class="btn btn-secondary" onclick="window.location.href='mvd-vedomost.html'">← Назад</button>
-            <button class="btn btn-primary" onclick="generatePDF()">Сгенерировать PDF</button>
-        </div>
-    </div>
+    <a href="mvd-vedomost.html" class="back-btn">← Вернуться в ведомость</a>
 
-    <div class="section-title">1. Данные протокола</div>
-    <div class="row-3">
+    <h2>Протокол об остановке ТС</h2>
+
+    <form id="protocolForm">
+        <div class="section-title">Реквизиты протокола</div>
+        <div class="row">
+            <div class="form-group">
+                <label>Дата</label>
+                <div class="date-group">
+                    <input type="text" id="dateDay" class="part" maxlength="2" placeholder="ДД" required>
+                    <select id="dateMonth" class="part" required></select>
+                    <input type="text" id="dateYear" class="part" maxlength="2" placeholder="ГГ" required>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Номер дня (000–999)</label>
+                <input type="text" id="dayNumber" style="text-align:center;" maxlength="3" required>
+            </div>
+            <div class="form-group">
+                <label>№ документа (0154ННН)</label>
+                <input type="text" id="docNumber" style="text-align:center;" required>
+            </div>
+        </div>
+
+        <div class="section-title">Сотрудник, составивший протокол</div>
         <div class="form-group">
-            <label>Дата (ДД)</label>
-            <input type="text" class="form-control" id="date-day" maxlength="2">
+            <label>Должностное лицо — должность, специальное звание</label>
+            <select id="template-official" class="form-select">
+                <option value="">-- Выбрать шаблон --</option>
+                <option value="инспектор ДПС УМВД России по Оренбургской области, генерал полиции">инспектор ДПС УМВД России по Оренбургской области, генерал полиции</option>
+                <option value="инспектор ДПС УМВД России по Оренбургской области, лейтенант полиции">инспектор ДПС УМВД России по Оренбургской области, лейтенант полиции</option>
+            </select>
+            <input type="text" id="official" placeholder="Должность и звание" required>
         </div>
         <div class="form-group">
-            <label>Месяц</label>
-            <select class="form-control" id="date-month"></select>
+            <label>Имя Отчество должностного лица</label>
+            <input type="text" id="officialName" placeholder="Например: Иван Иванович" required>
+        </div>
+
+        <div class="section-title">Сведения о водителе</div>
+        <div class="row">
+            <div class="form-group"><label>Имя</label><input type="text" id="firstName" required></div>
+            <div class="form-group"><label>Отчество</label><input type="text" id="patronymic"></div>
+        </div>
+        <div class="row">
+            <div class="form-group">
+                <label>Дата рождения</label>
+                <div class="date-group">
+                    <input type="text" id="dobDay" class="part" maxlength="2" placeholder="ДД">
+                    <select id="dobMonth" class="part"></select>
+                    <input type="text" id="dobYear" class="part" maxlength="2" placeholder="ГГ">
+                </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="form-group"><label>Паспорт: серия</label><input type="text" id="passSeries" maxlength="4" style="text-align:center;"></div>
+            <div class="form-group"><label>Паспорт: номер</label><input type="text" id="passNumber" maxlength="6" style="text-align:center;"></div>
+        </div>
+        <div class="row">
+            <div class="form-group"><label>№ ВУ</label><input type="text" id="driverLicense" style="text-align:center;"></div>
+            <div class="form-group"><label>№ документа на Т/С</label><input type="text" id="vehicleDoc" style="text-align:center;"></div>
+        </div>
+        <div class="form-group"><label>Адрес регистрации</label><input type="text" id="regAddress"></div>
+        <div class="form-group"><label>Фактический адрес проживания</label><input type="text" id="actualAddress"></div>
+
+        <div class="section-title">Обстоятельства остановки</div>
+        <div class="row">
+            <div class="form-group">
+                <label>Марка / модель ТС</label>
+                <input type="text" id="vehicleModel">
+            </div>
+            <div class="form-group">
+                <label>Цвет</label>
+                <input type="text" id="vehicleColor">
+            </div>
+            <div class="form-group">
+                <label>Госномер</label>
+                <input type="text" id="vehiclePlate">
+            </div>
+        </div>
+        <div class="row">
+            <div class="form-group">
+                <label>Дата остановки</label>
+                <div class="date-group">
+                    <input type="text" id="evDay" class="part" maxlength="2" placeholder="ДД" required>
+                    <select id="evMonth" class="part" required></select>
+                    <input type="text" id="evYear" class="part" maxlength="2" placeholder="ГГ" required>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Номер дня</label>
+                <input type="number" id="evDayNum" style="text-align:center;" required>
+            </div>
+            <div class="form-group">
+                <label>Время (ЧЧ : ММ)</label>
+                <div class="date-group">
+                    <input type="text" id="evH" class="part" maxlength="2" placeholder="ЧЧ" required>
+                    <input type="text" id="evM" class="part" maxlength="2" placeholder="ММ" required>
+                </div>
+            </div>
         </div>
         <div class="form-group">
-            <label>Год (ГГ)</label>
-            <input type="text" class="form-control" id="date-year" maxlength="2">
+            <label>Адрес остановки</label>
+            <input type="text" id="stopAddress" required>
         </div>
-    </div>
-    <div class="row-3">
         <div class="form-group">
-            <label>Номер дня</label>
-            <input type="number" class="form-control" id="game-day">
+            <label>Причина остановки</label>
+            <select id="template-reason" class="form-select" onchange="document.getElementById('stopReason').value=this.options[this.selectedIndex].text">
+                <option value="">-- Шаблон --</option>
+                <option value="0.1">0.1 — Проверка документов на право пользования и управления ТС</option>
+                <option value="0.2">0.2 — Нарушение Правил дорожного движения (ДК РФ)</option>
+                <option value="0.3">0.3 — Наличие ориентировки (розыск ТС или водителя)</option>
+                <option value="0.4">0.4 — Проведение специальных мероприятий (рейд, перекрытие)</option>
+                <option value="0.5">0.5 — Проверка технического состояния ТС (неисправность)</option>
+                <option value="0.6">0.6 — Участие водителя в ДТП или как свидетеля</option>
+                <option value="0.7">0.7 — Подозрение на совершение преступления</option>
+                <option value="0.8">0.8 — Нахождение лица в розыске</option>
+                <option value="0.9">0.9 — Иная причина, требующая вмешательства полиции</option>
+            </select>
+            <input type="text" id="stopReason" required>
         </div>
-        <div class="form-group" style="grid-column: span 2;">
-            <label>Должность / Звание</label>
-            <input type="text" class="form-control" id="inspector-pos">
+        
+        <div class="form-group">
+            <label>Результат остановки</label>
+            <select id="template-result" class="form-select" onchange="document.getElementById('stopResult').value=this.value">
+                <option value="">-- Выбрать шаблон --</option>
+                <option value="Нарушений требований законодательства не выявлено. Водитель отпущен.">Нарушений требований законодательства не выявлено. Водитель отпущен.</option>
+                <option value="Вынесено постановление о назначении административного штрафа.">Вынесено постановление о назначении административного штрафа.</option>
+                <option value="Вынесено устное предупреждение. Водитель отпущен.">Вынесено устное предупреждение. Водитель отпущен.</option>
+                <option value="Водитель задержан и доставлен в отдел полиции для дальнейшего разбирательства">Водитель задержан и доставлен в отдел полиции для дальнейшего разбирательства</option>
+                <option value="Транспортное средство задержано и эвакуировано на специализированную стоянку">Транспортное средство задержано и эвакуировано на специализированную стоянку</option>
+            </select>
+            <textarea id="stopResult" rows="3" required></textarea>
         </div>
-    </div>
 
-    <div class="section-title">2. Сведения о водителе</div>
-    <div class="row">
-        <div class="form-group"><label>Имя</label><input type="text" class="form-control" id="driver-first"></div>
-        <div class="form-group"><label>Отчество</label><input type="text" class="form-control" id="driver-patr"></div>
-    </div>
-    <div class="row-3">
-        <div class="form-group"><label>ДР: День</label><input type="text" class="form-control" id="dob-day" maxlength="2"></div>
-        <div class="form-group"><label>ДР: Месяц</label><select class="form-control" id="dob-month"></select></div>
-        <div class="form-group"><label>ДР: Год</label><input type="text" class="form-control" id="dob-year" maxlength="2"></div>
-    </div>
-    <div class="row">
-        <div class="form-group"><label>Паспорт: серия</label><input type="text" class="form-control" id="pass-series"></div>
-        <div class="form-group"><label>Паспорт: номер</label><input type="text" class="form-control" id="pass-number"></div>
-    </div>
-    <div class="row">
-        <div class="form-group"><label>№ В/У</label><input type="text" class="form-control" id="driver-license"></div>
-        <div class="form-group"><label>Документ на ТС</label><input type="text" class="form-control" id="vehicle-doc"></div>
-    </div>
-    <div class="form-group"><label>Адрес регистрации</label><input type="text" class="form-control" id="reg-address"></div>
+        <div class="section-title">Связанные документы</div>
+        <div class="form-group"><input type="text" id="doc-1" placeholder="Название документа (если нет - оставьте пустым для прочерка)"></div>
+        <div class="form-group"><input type="text" id="doc-2" placeholder="Название документа"></div>
+        <div class="form-group"><input type="text" id="doc-3" placeholder="Название документа"></div>
+        <div class="form-group"><input type="text" id="doc-4" placeholder="Название документа"></div>
+        <div class="form-group"><input type="text" id="doc-5" placeholder="Название документа"></div>
 
-    <div class="section-title">3. Обстоятельства</div>
-    <div class="row-3">
-        <div class="form-group"><label>ТС</label><input type="text" class="form-control" id="vehicle-model"></div>
-        <div class="form-group"><label>Цвет</label><input type="text" class="form-control" id="vehicle-color"></div>
-        <div class="form-group"><label>Госномер</label><input type="text" class="form-control" id="vehicle-plate"></div>
-    </div>
-    <div class="row-3">
-        <div class="form-group"><label>Дата: День</label><input type="text" class="form-control" id="ev-day" maxlength="2"></div>
-        <div class="form-group"><label>Дата: Месяц</label><select class="form-control" id="ev-month"></select></div>
-        <div class="form-group"><label>Дата: Год</label><input type="text" class="form-control" id="ev-year" maxlength="2"></div>
-    </div>
-    <div class="row-3">
-        <div class="form-group"><label>Номер дня</label><input type="number" class="form-control" id="ev-day-num"></div>
-        <div class="form-group"><label>Время: ЧЧ</label><input type="text" class="form-control" id="ev-h" maxlength="2"></div>
-        <div class="form-group"><label>Время: ММ</label><input type="text" class="form-control" id="ev-m" maxlength="2"></div>
-    </div>
-    <div class="form-group"><label>Адрес остановки</label><input type="text" class="form-control" id="stop-address"></div>
-    
-    <div class="form-group">
-        <label>Причина остановки</label>
-        <input type="text" class="form-control" id="stop-reason">
-    </div>
-
-    <div class="section-title">4. Результат остановки</div>
-    <div class="form-group">
-        <select class="form-select" id="template-result" onchange="document.getElementById('stop-result').value=this.value">
-            <option value="">-- Выберите шаблон --</option>
-            <option value="Нарушений требований законодательства не выявлено. Водитель отпущен.">Нарушений требований законодательства не выявлено. Водитель отпущен.</option>
-            <option value="Вынесено постановление о назначении административного штрафа.">Вынесено постановление о назначении административного штрафа.</option>
-            <option value="Вынесено устное предупреждение. Водитель отпущен.">Вынесено устное предупреждение. Водитель отпущен.</option>
-            <option value="Водитель задержан и доставлен в отдел полиции для дальнейшего разбирательства">Водитель задержан и доставлен в отдел полиции для дальнейшего разбирательства</option>
-            <option value="Транспортное средство задержано и эвакуировано на специализированную стоянку">Транспортное средство задержано и эвакуировано на специализированную стоянку</option>
-        </select>
-        <textarea class="form-control" id="stop-result"></textarea>
-    </div>
-
-    <div class="section-title">5. Связанные документы</div>
-    <div class="form-group"><input type="text" class="form-control" id="doc-1" placeholder="1. ..."></div>
-    <div class="form-group"><input type="text" class="form-control" id="doc-2" placeholder="2. ..."></div>
-    <div class="form-group"><input type="text" class="form-control" id="doc-3" placeholder="3. ..."></div>
-    <div class="form-group"><input type="text" class="form-control" id="doc-4" placeholder="4. ..."></div>
-    <div class="form-group"><input type="text" class="form-control" id="doc-5" placeholder="5. ..."></div>
-
-    <button class="btn btn-success" style="width:100%; justify-content:center; margin-top:20px;" onclick="generatePDF()">Сгенерировать PDF и закрыть остановку</button>
+        <button type="submit" id="submitBtn">Сгенерировать и закрыть остановку</button>
+    </form>
 </div>
 
-<div class="preview-modal" id="preview-modal">
-    <div class="preview-header">
-        <h3>Предпросмотр</h3>
-        <div style="display:flex; gap:10px;">
-            <a id="preview-download" href="#" class="btn btn-primary" download>Скачать</a>
-            <button class="btn btn-secondary" onclick="window.location.href='mvd-vedomost.html'">Закрыть и вернуться</button>
+<div id="preview-modal">
+    <div class="preview-container">
+        <div class="preview-header">
+            <h3>Предпросмотр протокола</h3>
+            <div>
+                <button class="btn-preview btn-dl" id="download-btn">Скачать PDF</button>
+                <button class="btn-preview btn-close" onclick="window.location.href='mvd-vedomost.html'">Закрыть и вернуться</button>
+            </div>
         </div>
+        <iframe id="pdf-preview-frame" class="preview-iframe"></iframe>
     </div>
-    <div class="preview-body" id="preview-body"></div>
 </div>
+
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
 
 <script>
-    const SUPABASE_URL = 'https://omnrekfdjurrfzrwfzzn.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_v0z_8kT0ZmFH1uPiamR60w_vDNsIfKg';
-    const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
+    const supabaseClient = supabase.createClient(
+        'https://omnrekfdjurrfzrwfzzn.supabase.co',
+        'sb_publishable_v0z_8kT0ZmFH1uPiamR60w_vDNsIfKg'
+    );
+    
     const urlParams = new URLSearchParams(window.location.search);
     const stopId = urlParams.get('stop_id');
 
-    const MONTHS = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
-    const MONTHS_NUM = ["01","02","03","04","05","06","07","08","09","10","11","12"];
+    const MONTHS_NUMERIC = ["01","02","03","04","05","06","07","08","09","10","11","12"];
+    const MONTHS_GENITIVE = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+
+    let currentPdfBlob = null;
     let currentStop = null;
 
-    function initMonths() {
-        ['date-month', 'dob-month', 'ev-month'].forEach(id => {
-            const sel = document.getElementById(id);
-            sel.innerHTML = '';
-            MONTHS.forEach((m, i) => sel.add(new Option(m, MONTHS_NUM[i])));
+    // ТВОИ КООРДИНАТЫ
+    const COORDS = {
+        docNum: { xStart: 299, xEnd: 365, y: 713 },
+        dateTop: { day: { xStart: 204, xEnd: 227, y: 677 }, month: { xStart: 235, xEnd: 298, y: 677 }, year: { xStart: 311, xEnd: 333, y: 677 } },
+        dayNum: { xStart: 347, xEnd: 368, y: 677 },
+        ya: { x: 32, y: 658 }, 
+        vehicle: { x: 66, y: 636 }, 
+        firstName: { x: 445, y: 636 },
+        dob: { day: { xStart: 107, xEnd: 120, y: 614 }, month: { xStart: 129, xEnd: 191, y: 614 }, year: { xStart: 205, xEnd: 227, y: 614 } },
+        passSeries: { xStart: 298, xEnd: 328, y: 600 }, 
+        passNumber: { xStart: 365, xEnd: 428, y: 600 },
+        license: { xStart: 185, xEnd: 280, y: 586 }, 
+        vehicleDoc: { xStart: 477, xEnd: 545, y: 586 },
+        regAddress: { x: 196, y: 574 }, 
+        actualAddress: { x: 176, y: 560 },
+        eventDate: { day: { xStart: 27, xEnd: 50, y: 540 }, month: { xStart: 58, xEnd: 120, y: 540 }, year: { xStart: 134, xEnd: 155, y: 540 } },
+        eventDayNum: { xStart: 170, xEnd: 195, y: 540 },
+        eventTime: { h: { xStart: 234, xEnd: 253, y: 540 }, m: { xStart: 257, xEnd: 276, y: 540 } },
+        stopAddress: { x: 292, y: 540 }, 
+        reason: { x: 78, y: 518 },
+        result: { x: 21, y: 496, maxWidth: 547, lineHeight: 12, indent: 120 },
+        official: { x: 220, y: 412 },
+        relatedDocs: [ { x: 32, y: 335 }, { x: 32, y: 322 }, { x: 32, y: 308 }, { x: 32, y: 295 }, { x: 32, y: 282 } ],
+        qrCode: { x: 42, y: 740, width: 70, height: 70 },
+        barcode: { x: 479, y: 770, width: 70, height: 40 }
+    };
+
+    function initDates() {
+        const today = new Date();
+        const d = String(today.getDate()).padStart(2, '0');
+        const m = MONTHS_NUMERIC[today.getMonth()];
+        const y = String(today.getFullYear()).slice(-2);
+
+        document.getElementById('dateDay').value = d;
+        document.getElementById('dateYear').value = y;
+        document.getElementById('evDay').value = d;
+        document.getElementById('evYear').value = y;
+
+        const hh = String(today.getHours()).padStart(2, '0');
+        const mm = String(today.getMinutes()).padStart(2, '0');
+        document.getElementById('evH').value = hh;
+        document.getElementById('evM').value = mm;
+
+        const sel1 = document.getElementById('dateMonth');
+        const sel2 = document.getElementById('evMonth');
+        const sel3 = document.getElementById('dobMonth');
+        [sel1, sel2, sel3].forEach(sel => {
+            MONTHS_NUMERIC.forEach((num, i) => sel.add(new Option(MONTHS_GENITIVE[i], num)));
         });
+        sel1.value = m;
+        sel2.value = m;
+        sel3.value = '01';
+    }
+
+    function initOfficialTemplate() {
+        const sel = document.getElementById('template-official');
+        const inp = document.getElementById('official');
+        sel.addEventListener('change', e => { if (e.target.value) inp.value = e.target.value; });
     }
 
     async function loadData() {
-        if (!stopId) { alert('Ошибка: нет ID остановки'); window.location.href = 'mvd-vedomost.html'; return; }
+        if (!stopId) { alert('Ошибка: нет ID остановки'); window.location.href = 'mvd_vedomost.html'; return; }
+        
         const { data: stop } = await supabaseClient.from('mvd_stops').select('*').eq('id', stopId).single();
-        if (!stop) { alert('Остановка не найдена'); window.location.href = 'mvd-vedomost.html'; return; }
+        if (!stop) { alert('Остановка не найдена'); window.location.href = 'mvd_vedomost.html'; return; }
         currentStop = stop;
 
         const { data: p } = await supabaseClient.from('profiles').select('*').eq('id', stop.patient_id).single();
         const { data: relatedDocs } = await supabaseClient.from('documents').select('*').eq('stop_id', stopId).neq('document_type', 'Протокол об остановке ТС').order('created_at', { ascending: true });
 
-        const now = new Date();
-        document.getElementById('date-day').value = String(now.getDate()).padStart(2, '0');
-        document.getElementById('date-month').value = MONTHS_NUM[now.getMonth()];
-        document.getElementById('date-year').value = String(now.getFullYear()).slice(-2);
-        document.getElementById('game-day').value = stop.game_day || 1;
+        document.getElementById('docNumber').value = stop.doc_number || '';
+        document.getElementById('dayNumber').value = stop.game_day || 1;
         
-        document.getElementById('inspector-pos').value = stop.inspector_position || 'Инспектор ДПС';
-        document.getElementById('driver-first').value = p.first_name || '';
-        document.getElementById('driver-patr').value = p.patronymic || '';
+        document.getElementById('official').value = stop.inspector_position || 'Инспектор ДПС';
+        document.getElementById('officialName').value = stop.inspector_name || 'Иванов И.И.';
+        
+        document.getElementById('firstName').value = p.first_name || '';
+        document.getElementById('patronymic').value = p.patronymic || '';
         
         if (p.dob) {
             const d = new Date(p.dob);
-            document.getElementById('dob-day').value = String(d.getDate()).padStart(2, '0');
-            document.getElementById('dob-month').value = MONTHS_NUM[d.getMonth()];
-            document.getElementById('dob-year').value = String(d.getFullYear()).slice(-2);
+            document.getElementById('dobDay').value = String(d.getDate()).padStart(2, '0');
+            document.getElementById('dobMonth').value = MONTHS_NUMERIC[d.getMonth()];
+            document.getElementById('dobYear').value = String(d.getFullYear()).slice(-2);
         }
-        document.getElementById('pass-series').value = p.pass_series || '';
-        document.getElementById('pass-number').value = p.pass_number || '';
-        document.getElementById('driver-license').value = p.driver_license || '';
-        document.getElementById('vehicle-doc').value = stop.vehicle_doc_number || '';
-        document.getElementById('reg-address').value = p.address || '';
-        
-        document.getElementById('vehicle-model').value = stop.vehicle_model || '';
-        document.getElementById('vehicle-color').value = stop.vehicle_color || '';
-        document.getElementById('vehicle-plate').value = stop.vehicle_plate || '';
+        document.getElementById('passSeries').value = p.pass_series || '';
+        document.getElementById('passNumber').value = p.pass_number || '';
+        document.getElementById('driverLicense').value = p.driver_license || '';
+        document.getElementById('vehicleDoc').value = stop.vehicle_doc_number || '';
+        document.getElementById('regAddress').value = p.address || '';
+        document.getElementById('actualAddress').value = stop.actual_address || p.address || 'Не имеет';
 
-        const evD = stop.real_date ? new Date(stop.real_date) : now;
-        document.getElementById('ev-day').value = String(evD.getDate()).padStart(2, '0');
-        document.getElementById('ev-month').value = MONTHS_NUM[evD.getMonth()];
-        document.getElementById('ev-year').value = String(evD.getFullYear()).slice(-2);
-        document.getElementById('ev-day-num').value = stop.game_day || 1;
-        document.getElementById('ev-h').value = String(now.getHours()).padStart(2, '0');
-        document.getElementById('ev-m').value = String(now.getMinutes()).padStart(2, '0');
-        
-        document.getElementById('stop-address').value = 'г. Соль-Илецк, ул. Васильковая, д. 40/1';
-        document.getElementById('stop-reason').value = `${stop.reason_code} — ${stop.reason_code}`;
+        document.getElementById('vehicleModel').value = stop.vehicle_model || '';
+        document.getElementById('vehicleColor').value = stop.vehicle_color || '';
+        document.getElementById('vehiclePlate').value = stop.vehicle_plate || '';
 
-        // Заполняем связанные документы. Если нет - ставим прочерк.
+        const evD = stop.real_date ? new Date(stop.real_date) : new Date();
+        document.getElementById('evDay').value = String(evD.getDate()).padStart(2, '0');
+        document.getElementById('evMonth').value = MONTHS_NUMERIC[evD.getMonth()];
+        document.getElementById('evYear').value = String(evD.getFullYear()).slice(-2);
+        document.getElementById('evDayNum').value = stop.game_day || 1;
+        
+        document.getElementById('stopAddress').value = 'г. Соль-Илецк, ул. Васильковая, д. 40/1';
+        document.getElementById('stopReason').value = `${stop.reason_code} — ${stop.reason_code}`;
+
+        // Заполняем связанные документы (только текст, без номеров)
         const docFields = ['doc-1', 'doc-2', 'doc-3', 'doc-4', 'doc-5'];
         if (relatedDocs && relatedDocs.length) {
             relatedDocs.slice(0, 5).forEach((doc, i) => {
@@ -225,126 +330,182 @@
                 const dateStr = String(d.getDate()).padStart(2,'0') + '.' + String(d.getMonth()+1).padStart(2,'0') + '.' + String(d.getFullYear()).slice(-2);
                 document.getElementById(docFields[i]).value = `${doc.document_type}, №${doc.doc_number} от ${dateStr}(${doc.metadata?.game_day || stop.game_day})`;
             });
-            for(let i = relatedDocs.length; i < 5; i++) document.getElementById(docFields[i]).value = '—';
-        } else {
-            docFields.forEach(f => document.getElementById(f).value = '—');
         }
     }
 
-    const COORDS = {
-        dateTop: { day: { xStart: 204, xEnd: 227, y: 677 }, month: { xStart: 235, xEnd: 298, y: 677 }, year: { xStart: 311, xEnd: 333, y: 677 } },
-        dayNum: { xStart: 347, xEnd: 368, y: 677 },
-        ya: { x: 32, y: 658 }, vehicle: { x: 66, y: 636 }, firstName: { x: 445, y: 636 },
-        dob: { day: { xStart: 107, xEnd: 120, y: 614 }, month: { xStart: 129, xEnd: 191, y: 614 }, year: { xStart: 205, xEnd: 227, y: 614 } },
-        passSeries: { xStart: 298, xEnd: 328, y: 600 }, passNumber: { xStart: 365, xEnd: 428, y: 600 },
-        license: { xStart: 185, xEnd: 280, y: 586 }, vehicleDoc: { xStart: 477, xEnd: 545, y: 586 },
-        regAddress: { x: 196, y: 574 }, actualAddress: { x: 176, y: 560 },
-        eventDate: { day: { xStart: 27, xEnd: 50, y: 540 }, month: { xStart: 58, xEnd: 120, y: 540 }, year: { xStart: 134, xEnd: 155, y: 540 } },
-        eventDayNum: { xStart: 170, xEnd: 195, y: 540 },
-        eventTime: { h: { xStart: 234, xEnd: 253, y: 540 }, m: { xStart: 257, xEnd: 276, y: 540 } },
-        stopAddress: { x: 292, y: 540 }, reason: { x: 78, y: 518 },
-        result: { x: 21, y: 496, maxWidth: 547, lineHeight: 12 }, official: { x: 220, y: 412 },
-        relatedDocs: [ { x: 32, y: 335 }, { x: 32, y: 322 }, { x: 32, y: 308 }, { x: 32, y: 295 }, { x: 32, y: 282 } ],
-        barcode: { x: 450, y: 750, width: 80, height: 40 }, qrCode: { x: 50, y: 750, width: 70, height: 70 }
-    };
-
-    async function generatePDF() {
-        try {
-            const getVal = id => document.getElementById(id).value;
-            const pdfBytes = await fetch('./stop_protocol_template.pdf').then(r => r.arrayBuffer());
-            const pdfDoc = await PDFLib.PDFDocument.load(pdfBytes);
-            pdfDoc.registerFontkit(fontkit);
-            const fontUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/fonts/Roboto/Roboto-Regular.ttf';
-            const customFont = await pdfDoc.embedFont(await fetch(fontUrl).then(r => r.arrayBuffer()));
-            const page = pdfDoc.getPages()[0];
-            const opt = { size: 10, font: customFont, color: PDFLib.rgb(0,0,0) };
-
-            const drawCentered = (txt, xS, xE, y, o) => {
-                if (!txt) return;
-                const w = o.font.widthOfTextAtSize(txt, o.size);
-                page.drawText(txt, { ...o, x: xS + ((xE - xS) - w) / 2, y });
-            };
-            const drawParagraph = (txt, x, y, maxW, lh) => {
-                if (!txt) return;
-                const words = txt.split(' ');
-                let lines = [], cur = '';
-                for (const w of words) {
-                    const test = cur === '' ? w : cur + ' ' + w;
-                    if (customFont.widthOfTextAtSize(test, opt.size) <= maxW) cur = test;
-                    else { lines.push(cur); cur = w; }
-                }
-                if (cur) lines.push(cur);
-                let cy = y;
-                for (const ln of lines) { page.drawText(ln, { x, y: cy, ...opt }); cy -= lh; }
-            };
-
-            drawCentered(getVal('date-day'), COORDS.dateTop.day.xStart, COORDS.dateTop.day.xEnd, COORDS.dateTop.day.y, opt);
-            drawCentered(MONTHS[MONTHS_NUM.indexOf(getVal('date-month'))], COORDS.dateTop.month.xStart, COORDS.dateTop.month.xEnd, COORDS.dateTop.month.y, opt);
-            drawCentered(getVal('date-year'), COORDS.dateTop.year.xStart, COORDS.dateTop.year.xEnd, COORDS.dateTop.year.y, opt);
-            drawCentered(getVal('game-day'), COORDS.dayNum.xStart, COORDS.dayNum.xEnd, COORDS.dayNum.y, opt);
-
-            page.drawText(getVal('inspector-pos'), { x: COORDS.ya.x, y: COORDS.ya.y, ...opt });
-            page.drawText(`${getVal('vehicle-model')}, ${getVal('vehicle-color')}, ${getVal('vehicle-plate')}`, { x: COORDS.vehicle.x, y: COORDS.vehicle.y, ...opt });
-            page.drawText(`${getVal('driver-first')} ${getVal('driver-patr')}`.trim(), { x: COORDS.firstName.x, y: COORDS.firstName.y, ...opt });
-
-            drawCentered(getVal('dob-day'), COORDS.dob.day.xStart, COORDS.dob.day.xEnd, COORDS.dob.day.y, opt);
-            drawCentered(MONTHS[MONTHS_NUM.indexOf(getVal('dob-month'))], COORDS.dob.month.xStart, COORDS.dob.month.xEnd, COORDS.dob.month.y, opt);
-            drawCentered(getVal('dob-year'), COORDS.dob.year.xStart, COORDS.dob.year.xEnd, COORDS.dob.year.y, opt);
-
-            drawCentered(getVal('pass-series'), COORDS.passSeries.xStart, COORDS.passSeries.xEnd, COORDS.passSeries.y, opt);
-            drawCentered(getVal('pass-number'), COORDS.passNumber.xStart, COORDS.passNumber.xEnd, COORDS.passNumber.y, opt);
-            drawCentered(getVal('driver-license'), COORDS.license.xStart, COORDS.license.xEnd, COORDS.license.y, opt);
-            drawCentered(getVal('vehicle-doc'), COORDS.vehicleDoc.xStart, COORDS.vehicleDoc.xEnd, COORDS.vehicleDoc.y, opt);
-
-            page.drawText(getVal('reg-address'), { x: COORDS.regAddress.x, y: COORDS.regAddress.y, ...opt });
-
-            drawCentered(getVal('ev-day'), COORDS.eventDate.day.xStart, COORDS.eventDate.day.xEnd, COORDS.eventDate.day.y, opt);
-            drawCentered(MONTHS[MONTHS_NUM.indexOf(getVal('ev-month'))], COORDS.eventDate.month.xStart, COORDS.eventDate.month.xEnd, COORDS.eventDate.month.y, opt);
-            drawCentered(getVal('ev-year'), COORDS.eventDate.year.xStart, COORDS.eventDate.year.xEnd, COORDS.eventDate.year.y, opt);
-            drawCentered(getVal('ev-day-num'), COORDS.eventDayNum.xStart, COORDS.eventDayNum.xEnd, COORDS.eventDayNum.y, opt);
-            drawCentered(getVal('ev-h'), COORDS.eventTime.h.xStart, COORDS.eventTime.h.xEnd, COORDS.eventTime.h.y, opt);
-            drawCentered(getVal('ev-m'), COORDS.eventTime.m.xStart, COORDS.eventTime.m.xEnd, COORDS.eventTime.m.y, opt);
-
-            page.drawText(getVal('stop-address'), { x: COORDS.stopAddress.x, y: COORDS.stopAddress.y, ...opt });
-            page.drawText(getVal('stop-reason'), { x: COORDS.reason.x, y: COORDS.reason.y, ...opt });
-            drawParagraph(getVal('stop-result'), COORDS.result.x, COORDS.result.y, COORDS.result.maxWidth, COORDS.result.lineHeight);
-            page.drawText(getVal('inspector-pos'), { x: COORDS.official.x, y: COORDS.official.y, ...opt });
-
-            for (let i = 1; i <= 5; i++) {
-                const val = getVal(`doc-${i}`);
-                if (val && COORDS.relatedDocs[i-1]) page.drawText(`${i}. ${val}`, { x: COORDS.relatedDocs[i-1].x, y: COORDS.relatedDocs[i-1].y, ...opt });
-            }
-
-            const bcCanvas = document.createElement('canvas');
-            JsBarcode(bcCanvas, currentStop.doc_number, { format: "CODE128", width: 2, height: 60, displayValue: false, margin: 0 });
-            const bcImg = await pdfDoc.embedPng(await fetch(bcCanvas.toDataURL("image/png")).then(r => r.arrayBuffer()));
-            page.drawImage(bcImg, { x: COORDS.barcode.x, y: COORDS.barcode.y, width: COORDS.barcode.width, height: COORDS.barcode.height });
-
-            const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(`ПРОТОКОЛ\n№ ${currentStop.doc_number}\n${getVal('driver-first')}`)}`;
-            const qrImg = await pdfDoc.embedPng(await fetch(qrUrl).then(r => r.arrayBuffer()));
-            page.drawImage(qrImg, { x: COORDS.qrCode.x, y: COORDS.qrCode.y, width: COORDS.qrCode.width, height: COORDS.qrCode.height });
-
-            const finalPdf = await pdfDoc.save();
-            const blob = new Blob([finalPdf], { type: 'application/pdf' });
-            const fileName = `${Date.now()}_STOP_PROTOCOL_${currentStop.doc_number}.pdf`;
-
-            await supabaseClient.storage.from('documents').upload(fileName, blob, { contentType: 'application/pdf' });
-            await supabaseClient.from('documents').insert({
-                patient_id: currentStop.patient_id, organization_id: 2, doc_number: currentStop.doc_number,
-                document_type: 'Протокол об остановке ТС', file_path: fileName, status: 'active',
-                stop_id: currentStop.id, metadata: { game_day: parseInt(getVal('game-day')) }
-            });
-            await supabaseClient.from('mvd_stops').update({ status: 'closed' }).eq('id', currentStop.id);
-
-            const fileUrl = URL.createObjectURL(blob);
-            document.getElementById('preview-download').href = fileUrl;
-            document.getElementById('preview-download').download = `Протокол_${currentStop.doc_number}.pdf`;
-            document.getElementById('preview-body').innerHTML = `<iframe src="${fileUrl}" style="width:100%; height:100%; border:none; border-radius:8px; background:white;"></iframe>`;
-            document.getElementById('preview-modal').classList.add('active');
-        } catch (err) { alert('Ошибка: ' + err.message); }
+    function drawCenteredInRange(page, text, xStart, xEnd, y, options) {
+        if (!text) return;
+        const w = options.font.widthOfTextAtSize(text, options.size);
+        page.drawText(text, { ...options, x: xStart + ((xEnd - xStart) - w) / 2, y });
     }
 
-    initMonths();
+    function drawParagraph(page, text, x, y, options) {
+        if (!text) return y;
+        const { font, size, color, maxWidth, lineHeight, indent } = options;
+        const words = text.split(' ');
+        let lines = [], cur = '', isFirst = true;
+        for (const word of words) {
+            const avail = isFirst ? (maxWidth - indent) : maxWidth;
+            const test = cur === '' ? word : cur + ' ' + word;
+            if (font.widthOfTextAtSize(test, size) <= avail) cur = test;
+            else { lines.push({ t: cur, f: isFirst }); cur = word; isFirst = false; }
+        }
+        if (cur) lines.push({ t: cur, f: isFirst });
+        let cy = y;
+        for (const ln of lines) {
+            page.drawText(ln.t, { x: ln.f ? x + indent : x, y: cy, font, size, color });
+            cy -= lineHeight;
+        }
+        return cy;
+    }
+
+    async function createBarcodeImage(text) {
+        const canvas = document.createElement('canvas');
+        JsBarcode(canvas, text, { format: 'CODE128', width: 2, height: 60, displayValue: false, margin: 0 });
+        return await fetch(canvas.toDataURL('image/png')).then(r => r.arrayBuffer());
+    }
+
+    async function createQrImage(text) {
+        const url = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(text)}`;
+        return await fetch(url).then(r => r.arrayBuffer());
+    }
+
+    document.getElementById('download-btn').addEventListener('click', () => {
+        if (!currentPdfBlob) return;
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(currentPdfBlob);
+        link.download = `Протокол_${document.getElementById('docNumber').value}.pdf`;
+        link.click();
+    });
+
+    document.getElementById('protocolForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const btn = document.getElementById('submitBtn');
+        btn.disabled = true;
+        btn.textContent = 'Генерация...';
+
+        try {
+            const getVal = id => document.getElementById(id).value;
+            const docNumber = getVal('docNumber');
+            
+            const existingPdfBytes = await fetch('./stop_protocol_template.pdf').then(r => {
+                if(!r.ok) throw new Error("Файл stop_protocol_template.pdf не найден");
+                return r.arrayBuffer();
+            });
+            const pdfDoc = await PDFLib.PDFDocument.load(existingPdfBytes);
+            pdfDoc.registerFontkit(fontkit);
+
+            const fontUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/fonts/Roboto/Roboto-Regular.ttf';
+            const fontBytes = await fetch(fontUrl).then(r => r.arrayBuffer());
+            const customFont = await pdfDoc.embedFont(fontBytes);
+
+            const page = pdfDoc.getPages()[0];
+            const opt = { size: 9, font: customFont, color: PDFLib.rgb(0, 0, 0) };
+
+            // QR и Штрих-код
+            const qrText = `ПРОТОКОЛ ОСТАНОВКИ\n№ ${docNumber}\n${getVal('firstName')} ${getVal('patronymic')}\nТС: ${getVal('vehiclePlate')}`;
+            const qrImg = await pdfDoc.embedPng(await createQrImage(qrText));
+            page.drawImage(qrImg, { x: COORDS.qrCode.x, y: COORDS.qrCode.y, width: COORDS.qrCode.width, height: COORDS.qrCode.height });
+
+            const bcImg = await pdfDoc.embedPng(await createBarcodeImage(docNumber));
+            page.drawImage(bcImg, { x: COORDS.barcode.x, y: COORDS.barcode.y, width: COORDS.barcode.width, height: COORDS.barcode.height });
+
+            // Дата и Номера
+            const dateMonthWord = MONTHS_GENITIVE[MONTHS_NUMERIC.indexOf(getVal('dateMonth'))];
+            drawCenteredInRange(page, getVal('dateDay'), COORDS.dateTop.day.xStart, COORDS.dateTop.day.xEnd, COORDS.dateTop.day.y, opt);
+            drawCenteredInRange(page, dateMonthWord, COORDS.dateTop.month.xStart, COORDS.dateTop.month.xEnd, COORDS.dateTop.month.y, opt);
+            drawCenteredInRange(page, getVal('dateYear'), COORDS.dateTop.year.xStart, COORDS.dateTop.year.xEnd, COORDS.dateTop.year.y, opt);
+            drawCenteredInRange(page, getVal('dayNumber'), COORDS.dayNum.xStart, COORDS.dayNum.xEnd, COORDS.dayNum.y, opt);
+            drawCenteredInRange(page, docNumber, COORDS.docNum.xStart, COORDS.docNum.xEnd, COORDS.docNum.y, opt);
+
+            // Должностное лицо
+            page.drawText(`${getVal('official')}`, { x: COORDS.ya.x, y: COORDS.ya.y, ...opt });
+
+            // ТС
+            page.drawText(`${getVal('vehicleModel')}, ${getVal('vehicleColor')}, ${getVal('vehiclePlate')}`, { x: COORDS.vehicle.x, y: COORDS.vehicle.y, ...opt });
+
+            // Водитель
+            page.drawText(`${getVal('firstName')} ${getVal('patronymic')}`.trim(), { x: COORDS.firstName.x, y: COORDS.firstName.y, ...opt });
+
+            // ДР
+            const dobMonthWord = MONTHS_GENITIVE[MONTHS_NUMERIC.indexOf(getVal('dobMonth'))];
+            drawCenteredInRange(page, getVal('dobDay'), COORDS.dob.day.xStart, COORDS.dob.day.xEnd, COORDS.dob.day.y, opt);
+            drawCenteredInRange(page, dobMonthWord, COORDS.dob.month.xStart, COORDS.dob.month.xEnd, COORDS.dob.month.y, opt);
+            drawCenteredInRange(page, getVal('dobYear'), COORDS.dob.year.xStart, COORDS.dob.year.xEnd, COORDS.dob.year.y, opt);
+
+            // Паспорт и ВУ
+            drawCenteredInRange(page, getVal('passSeries'), COORDS.passSeries.xStart, COORDS.passSeries.xEnd, COORDS.passSeries.y, opt);
+            drawCenteredInRange(page, getVal('passNumber'), COORDS.passNumber.xStart, COORDS.passNumber.xEnd, COORDS.passNumber.y, opt);
+            drawCenteredInRange(page, getVal('driverLicense'), COORDS.license.xStart, COORDS.license.xEnd, COORDS.license.y, opt);
+            drawCenteredInRange(page, getVal('vehicleDoc'), COORDS.vehicleDoc.xStart, COORDS.vehicleDoc.xEnd, COORDS.vehicleDoc.y, opt);
+
+            // Адреса
+            page.drawText(getVal('regAddress'), { x: COORDS.regAddress.x, y: COORDS.regAddress.y, ...opt });
+            page.drawText(getVal('actualAddress'), { x: COORDS.actualAddress.x, y: COORDS.actualAddress.y, ...opt });
+
+            // Дата события
+            const evMonthWord = MONTHS_GENITIVE[MONTHS_NUMERIC.indexOf(getVal('evMonth'))];
+            drawCenteredInRange(page, getVal('evDay'), COORDS.eventDate.day.xStart, COORDS.eventDate.day.xEnd, COORDS.eventDate.day.y, opt);
+            drawCenteredInRange(page, evMonthWord, COORDS.eventDate.month.xStart, COORDS.eventDate.month.xEnd, COORDS.eventDate.month.y, opt);
+            drawCenteredInRange(page, getVal('evYear'), COORDS.eventDate.year.xStart, COORDS.eventDate.year.xEnd, COORDS.eventDate.year.y, opt);
+            
+            drawCenteredInRange(page, getVal('evDayNum'), COORDS.eventDayNum.xStart, COORDS.eventDayNum.xEnd, COORDS.eventDayNum.y, opt);
+            drawCenteredInRange(page, getVal('evH'), COORDS.eventTime.h.xStart, COORDS.eventTime.h.xEnd, COORDS.eventTime.h.y, opt);
+            drawCenteredInRange(page, getVal('evM'), COORDS.eventTime.m.xStart, COORDS.eventTime.m.xEnd, COORDS.eventTime.m.y, opt);
+
+            // Адрес и Причина
+            page.drawText(getVal('stopAddress'), { x: COORDS.stopAddress.x, y: COORDS.stopAddress.y, ...opt });
+            page.drawText(getVal('stopReason'), { x: COORDS.reason.x, y: COORDS.reason.y, ...opt });
+
+            // Результат (с отступом 120)
+            drawParagraph(page, getVal('stopResult'), COORDS.result.x, COORDS.result.y, {
+                ...opt, maxWidth: COORDS.result.maxWidth, lineHeight: COORDS.result.lineHeight, indent: COORDS.result.indent
+            });
+
+            // Должностное лицо (низ)
+            page.drawText(`${getVal('official')}, ${getVal('officialName')}`, { x: COORDS.official.x, y: COORDS.official.y, ...opt });
+
+            // Связанные документы (ТОЛЬКО НАЗВАНИЯ, БЕЗ НОМЕРОВ)
+            for (let i = 1; i <= 5; i++) {
+                let val = getVal(`doc-${i}`).trim();
+                if (!val) val = '—'; // Если пусто, ставим прочерк
+                page.drawText(val, { x: COORDS.relatedDocs[i-1].x, y: COORDS.relatedDocs[i-1].y, ...opt });
+            }
+
+            const pdfBytes = await pdfDoc.save();
+            currentPdfBlob = new Blob([pdfBytes], { type: 'application/pdf' });
+
+            const fileName = `${Date.now()}_STOP_PROTOCOL_${docNumber}.pdf`;
+
+            await supabaseClient.storage.from('documents').upload(fileName, currentPdfBlob, { contentType: 'application/pdf' });
+            await supabaseClient.from('documents').insert({
+                patient_id: currentStop.patient_id,
+                organization_id: 2,
+                doc_number: docNumber,
+                document_type: 'Протокол об остановке ТС',
+                file_path: fileName,
+                status: 'active',
+                stop_id: currentStop.id,
+                metadata: { game_day: parseInt(getVal('dayNumber')) }
+            });
+
+            await supabaseClient.from('mvd_stops').update({ status: 'closed' }).eq('id', currentStop.id);
+
+            const fileUrl = URL.createObjectURL(currentPdfBlob);
+            document.getElementById('pdf-preview-frame').src = fileUrl + '#' + Date.now();
+            document.getElementById('preview-modal').style.display = 'flex';
+
+        } catch (err) {
+            console.error(err);
+            alert('Ошибка: ' + err.message);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Сгенерировать и закрыть остановку';
+        }
+    });
+
+    initDates();
+    initOfficialTemplate();
     loadData();
 </script>
 </body>
