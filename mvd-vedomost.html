@@ -121,36 +121,20 @@
         .info-row:last-child { margin-bottom: 0; }
         .info-label { color: var(--text-muted); }
         .info-value { font-weight: 600; color: var(--text-main); text-align: right; }
-        
         .action-item { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px 20px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: all 0.2s; background: var(--surface); }
         .action-item:hover { border-color: var(--primary); box-shadow: 0 2px 8px rgba(37, 99, 235, 0.05); }
         .action-item-info h4 { font-size: 15px; font-weight: 700; color: var(--text-main); margin-bottom: 4px; }
         .action-item-info p { font-size: 13px; color: var(--text-muted); }
 
-        /* EMPTY STATE (КАК НА СКРИНЕ) */
+        /* EMPTY STATE */
         .empty-state {
-            text-align: center;
-            padding: 40px 20px;
-            background: #f8fafc;
-            border: 1px dashed var(--border);
-            border-radius: var(--radius-md);
-            margin-bottom: 24px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 40px 20px; background: #f8fafc; border: 1px dashed var(--border);
+            border-radius: var(--radius-md); margin-bottom: 24px; text-align: center;
         }
-        .empty-state i {
-            font-size: 48px;
-            color: #cbd5e1;
-            margin-bottom: 16px;
-        }
-        .empty-state h3 {
-            font-size: 16px;
-            font-weight: 700;
-            color: var(--text-main);
-            margin-bottom: 8px;
-        }
-        .empty-state p {
-            font-size: 14px;
-            color: var(--text-muted);
-        }
+        .empty-state i { font-size: 48px; color: #cbd5e1; margin-bottom: 16px; }
+        .empty-state h3 { font-size: 16px; font-weight: 700; color: var(--text-main); margin-bottom: 8px; }
+        .empty-state p { font-size: 13px; color: var(--text-muted); max-width: 300px; }
 
         /* MODAL LAYOUT & SIDEBAR */
         .action-modal-layout { display: grid; grid-template-columns: 1fr 320px; gap: 24px; }
@@ -387,7 +371,7 @@
         </div>
     </div>
 
-    <!-- КАРТОЧКА ДЕЙСТВИЯ (ПРОСТАЯ) -->
+    <!-- КАРТОЧКА ДЕЙСТВИЯ -->
     <div class="modal" id="action-detail-modal">
         <div class="modal-content" style="max-width: 500px;">
             <div class="modal-header">
@@ -753,7 +737,7 @@
         openStopDetails(id);
     }
 
-    // --- КАРТОЧКА ОСТАНОВКИ (С БОКОВОЙ ПАНЕЛЬЮ) ---
+    // --- КАРТОЧКА ОСТАНОВКИ (С БОКОВОЙ ПАНЕЛЬЮ И КРАСИВЫМ ПУСТЫМ СОСТОЯНИЕМ) ---
     async function openStopDetails(id) {
         currentStopId = id;
         const s = allStops.find(x => x.id === id);
@@ -783,28 +767,6 @@
             });
         } else {
             sidebarHtml = '<div style="color:var(--text-muted); font-size:12px;">Нет документов</div>';
-        }
-
-        // Рендер списка действий или красивого пустого состояния
-        let actionsHtml = '';
-        if (!actions.length) {
-            actionsHtml = `
-                <div class="empty-state">
-                    <i class="fa-regular fa-clipboard"></i>
-                    <h3>Действий пока нет</h3>
-                    <p>Добавьте первое действие по этой остановке.</p>
-                </div>
-            `;
-        } else {
-            actionsHtml = actions.map(a => `
-                <div class="action-item" onclick="openActionDetail(${a.id})">
-                    <div class="action-item-info">
-                        <h4>${a.document_type} № ${a.doc_number}</h4>
-                        <p>Статус: <span style="color:${a.status === 'active' ? 'var(--success)' : 'var(--danger)'}; font-weight:600;">${a.status === 'active' ? 'Действителен' : 'Аннулирован'}</span></p>
-                    </div>
-                    <i class="fa-solid fa-chevron-right" style="color:var(--text-muted);"></i>
-                </div>
-            `).join('');
         }
 
         let html = `
@@ -861,7 +823,21 @@
 
                     <h3 style="font-size:18px; margin-bottom:16px; color:var(--text-main);">Действия по остановке <span style="color:var(--text-muted); font-weight:500;">(${actions.length})</span></h3>
                     
-                    ${actionsHtml}
+                    ${!actions.length ? `
+                        <div class="empty-state">
+                            <i class="fa-regular fa-folder-open"></i>
+                            <h3>Действий пока нет</h3>
+                            <p>Добавьте первое процессуальное действие по этой остановке, используя кнопки выше.</p>
+                        </div>
+                    ` : actions.map(a => `
+                        <div class="action-item" onclick="openActionDetail(${a.id})">
+                            <div class="action-item-info">
+                                <h4>${a.document_type} № ${a.doc_number}</h4>
+                                <p>Статус: <span style="color:${a.status === 'active' ? 'var(--success)' : 'var(--danger)'}; font-weight:600;">${a.status === 'active' ? 'Действителен' : 'Аннулирован'}</span></p>
+                            </div>
+                            <i class="fa-solid fa-chevron-right" style="color:var(--text-muted);"></i>
+                        </div>
+                    `).join('')}
 
                     ${protocol ? `
                         <h3 style="font-size:18px; margin-top:24px; margin-bottom:16px; color:var(--text-main);">Итоговый протокол</h3>
@@ -875,7 +851,6 @@
                     ` : ''}
                 </div>
 
-                <!-- SIDEBAR -->
                 <div class="sidebar-docs">
                     <h4><i class="fa-regular fa-folder-open"></i> Все документы водителя</h4>
                     ${sidebarHtml}
@@ -896,7 +871,7 @@
         window.location.href = `generator-stop-protocol.html?stop_id=${id}`;
     }
 
-    // --- ДЕТАЛИ ДЕЙСТВИЯ (ПРОСТАЯ МОДАЛКА) ---
+    // --- ДЕТАЛИ ДЕЙСТВИЯ ---
     async function openActionDetail(docId) {
         const { data: doc } = await supabaseClient.from('documents').select('*').eq('id', docId).single();
         if (!doc) return;
