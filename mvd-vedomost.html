@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ГИБДД · ДПС — Ведомость инспектора</title>
+    <title>МВД | Ведомость остановок ТС</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -11,95 +11,106 @@
     <style>
         :root {
             --bg: #f3f4f6; --card: #ffffff; --text: #1f2937; --muted: #6b7280;
-            --primary: #eab308; --primary-dark: #ca8a04; --danger: #ef4444;
-            --success: #10b981; --border: #e2e8f0;
+            --primary: #1e3a8a; --primary-hover: #152d6e; --danger: #ef4444;
+            --success: #10b981; --warning: #f59e0b; --border: #e2e8f0;
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
         
-        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 15px; background: white; padding: 15px 25px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        /* HEADER */
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 15px; background: white; padding: 15px 25px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); border-top: 4px solid var(--primary); }
         .brand { display: flex; align-items: center; gap: 15px; }
-        .brand-logo { width: 50px; height: 50px; background: var(--primary); color: #111; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 20px; }
-        .brand h1 { font-size: 22px; font-weight: 800; line-height: 1.1; }
-        .brand p { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 4px; }
+        .brand-logo { width: 50px; height: 50px; background: var(--primary); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 20px; }
+        .brand h1 { font-size: 22px; font-weight: 800; line-height: 1.1; color: var(--primary); }
+        .brand p { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 4px; font-weight: 600; }
         
         .header-actions { display: flex; gap: 10px; flex-wrap: wrap; }
         .btn { padding: 10px 16px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s; font-size: 14px; text-decoration: none; }
-        .btn-primary { background: var(--danger); color: white; }
-        .btn-primary:hover { background: #dc2626; }
-        .btn-gold { background: var(--primary); color: #111; }
-        .btn-gold:hover { background: var(--primary-dark); }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-danger:hover { background: #dc2626; }
         .btn-secondary { background: #f1f5f9; color: var(--text); border: 1px solid var(--border); }
         .btn-secondary:hover { background: #e2e8f0; }
-        .btn-sm { padding: 6px 12px; font-size: 12px; }
         
-        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-bottom: 20px; }
-        .stat-card { background: white; padding: 15px; border-radius: 12px; border: 1px solid var(--border); display: flex; align-items: center; gap: 15px; }
-        .stat-icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
-        .stat-info h3 { font-size: 20px; font-weight: 800; }
-        .stat-info p { font-size: 11px; color: var(--muted); font-weight: 600; }
+        /* STATS */
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .stat-card { background: white; padding: 15px; border-radius: 12px; border: 1px solid var(--border); display: flex; align-items: center; gap: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.02); }
+        .stat-icon { width: 45px; height: 45px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+        .stat-info h3 { font-size: 22px; font-weight: 800; color: var(--primary); }
+        .stat-info p { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+
+        /* TABLE */
+        .panel { background: white; border-radius: 12px; border: 1px solid var(--border); overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.03); }
+        .panel-header { padding: 15px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; background: #f8fafc; }
+        .panel-title { font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 8px; color: var(--primary); }
         
-        .panel { background: white; border-radius: 12px; border: 1px solid var(--border); overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.02); }
-        .panel-header { padding: 15px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; }
-        .panel-title { font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
-        
-        .filters { display: flex; gap: 10px; padding: 15px 20px; background: #f8fafc; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-        .filters input, .filters select { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-family: inherit; font-size: 13px; outline: none; }
+        .filters { display: flex; gap: 10px; padding: 15px 20px; background: #ffffff; border-bottom: 1px solid var(--border); flex-wrap: wrap; align-items: center; }
+        .filters input, .filters select { padding: 9px 12px; border: 1px solid var(--border); border-radius: 6px; font-family: inherit; font-size: 13px; outline: none; }
+        .filters input:focus, .filters select:focus { border-color: var(--primary); }
         
         table { width: 100%; border-collapse: collapse; }
         th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid var(--border); font-size: 13px; }
-        th { background: #f8fafc; color: var(--muted); font-weight: 700; font-size: 11px; text-transform: uppercase; }
+        th { background: #f8fafc; color: var(--muted); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
         tbody tr { cursor: pointer; transition: 0.2s; }
         tbody tr:hover { background: #f8fafc; }
-        .plate { background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-weight: 700; font-size: 11px; }
+        .plate { background: #e0f2fe; color: #0369a1; padding: 3px 8px; border-radius: 4px; font-weight: 700; font-size: 11px; letter-spacing: 0.5px; }
         
         .badge { padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
         .badge-open { background: #dcfce7; color: #166534; }
         .badge-closed { background: #fee2e2; color: #991b1b; }
 
-        .btn-icon { background: none; border: none; cursor: pointer; font-size: 16px; padding: 5px; transition: 0.2s; border-radius: 4px; }
+        .btn-icon { background: none; border: none; cursor: pointer; font-size: 16px; padding: 6px; transition: 0.2s; border-radius: 6px; }
         .btn-icon:hover { background: #f1f5f9; }
         .btn-icon.danger { color: var(--danger); }
         .btn-icon.danger:hover { background: #fee2e2; }
 
-        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; padding: 15px; }
+        /* MODALS */
+        .modal { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.6); z-index: 1000; align-items: center; justify-content: center; padding: 15px; backdrop-filter: blur(2px); }
         .modal.active { display: flex; }
-        .modal-content { background: white; border-radius: 12px; width: 100%; max-width: 800px; max-height: 90vh; overflow-y: auto; }
+        .modal-content { background: white; border-radius: 12px; width: 100%; max-width: 800px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
         .modal-header { padding: 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: white; z-index: 10; }
-        .modal-header h2 { font-size: 18px; font-weight: 800; }
-        .modal-close { background: none; border: none; font-size: 24px; cursor: pointer; color: var(--muted); }
+        .modal-header h2 { font-size: 18px; font-weight: 800; color: var(--primary); }
+        .modal-close { background: none; border: none; font-size: 24px; cursor: pointer; color: var(--muted); transition: 0.2s; }
+        .modal-close:hover { color: var(--danger); }
         .modal-body { padding: 20px; }
         
         .form-group { margin-bottom: 15px; }
-        .form-group label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
-        .form-control { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 14px; outline: none; }
-        .form-control:focus { border-color: var(--primary); }
+        .form-group label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+        .form-control { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 14px; outline: none; transition: 0.2s; }
+        .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(30,58,138,0.1); }
         .row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
 
+        /* DETAILS */
         .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
         .info-block { background: #f8fafc; padding: 15px; border-radius: 8px; border: 1px solid var(--border); }
-        .info-block h4 { font-size: 12px; color: var(--muted); text-transform: uppercase; margin-bottom: 10px; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
-        .info-block p { font-size: 13px; margin-bottom: 5px; }
-        .info-block p b { color: var(--text); }
+        .info-block h4 { font-size: 12px; color: var(--primary); text-transform: uppercase; margin-bottom: 10px; border-bottom: 1px solid var(--border); padding-bottom: 5px; display: flex; align-items: center; gap: 6px; }
+        .info-block p { font-size: 13px; margin-bottom: 6px; color: var(--text); }
+        .info-block p b { color: var(--muted); font-weight: 600; }
         
-        .action-card { border: 1px solid var(--border); border-radius: 8px; padding: 15px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
-        .action-card:hover { border-color: var(--primary); background: #fffbeb; }
+        .action-card { border: 1px solid var(--border); border-radius: 8px; padding: 15px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: 0.2s; background: white; }
+        .action-card:hover { border-color: var(--primary); box-shadow: 0 2px 8px rgba(30,58,138,0.08); }
         
         #pdf-viewer-modal .modal-content { max-width: 95%; width: 95%; height: 95vh; display: flex; flex-direction: column; }
         #pdf-container { flex: 1; overflow-y: auto; background: #52525b; padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
         
-        .toast { position: fixed; bottom: 20px; right: 20px; padding: 12px 20px; border-radius: 8px; background: var(--text); color: white; font-weight: 600; transform: translateY(100px); opacity: 0; transition: 0.3s; z-index: 2000; }
+        .toast { position: fixed; bottom: 20px; right: 20px; padding: 12px 20px; border-radius: 8px; background: var(--text); color: white; font-weight: 600; transform: translateY(100px); opacity: 0; transition: 0.3s; z-index: 2000; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
         .toast.show { transform: translateY(0); opacity: 1; }
+        
+        @media (max-width: 768px) {
+            .info-grid { grid-template-columns: 1fr; }
+            .row { grid-template-columns: 1fr; }
+        }
     </style>
 </head>
 <body>
 
     <div class="header">
         <div class="brand">
-            <div class="brand-logo">ГИ</div>
+            <div class="brand-logo"><i class="fa-solid fa-shield-halved"></i></div>
             <div>
-                <h1>ГИБДД · ДПС</h1>
-                <p>Ведомость инспектора</p>
+                <h1>Министерство Внутренних Дел</h1>
+                <p>Ведомость остановок ТС · ДПС</p>
             </div>
         </div>
         <div class="header-actions">
@@ -109,9 +120,9 @@
     </div>
 
     <div class="stats-grid">
-        <div class="stat-card"><div class="stat-icon" style="background:#fef3c7; color:#d97706;"><i class="fa-solid fa-car"></i></div><div class="stat-info"><h3 id="stat-stops">0</h3><p>Остановок</p></div></div>
-        <div class="stat-card"><div class="stat-icon" style="background:#fee2e2; color:#dc2626;"><i class="fa-solid fa-gavel"></i></div><div class="stat-info"><h3 id="stat-actions">0</h3><p>Всего действий</p></div></div>
-        <div class="stat-card"><div class="stat-icon" style="background:#e0f2fe; color:#0284c7;"><i class="fa-solid fa-ruble-sign"></i></div><div class="stat-info"><h3 id="stat-fines">0</h3><p>Штрафов</p></div></div>
+        <div class="stat-card"><div class="stat-icon" style="background:#e0f2fe; color:#0284c7;"><i class="fa-solid fa-car"></i></div><div class="stat-info"><h3 id="stat-stops">0</h3><p>Остановок</p></div></div>
+        <div class="stat-card"><div class="stat-icon" style="background:#fee2e2; color:#dc2626;"><i class="fa-solid fa-gavel"></i></div><div class="stat-info"><h3 id="stat-actions">0</h3><p>Действий</p></div></div>
+        <div class="stat-card"><div class="stat-icon" style="background:#dcfce7; color:#16a34a;"><i class="fa-solid fa-ruble-sign"></i></div><div class="stat-info"><h3 id="stat-fines">0</h3><p>Штрафов</p></div></div>
     </div>
 
     <div class="panel">
@@ -132,7 +143,7 @@
                 <option value="0.8">0.8 — В розыске</option>
                 <option value="0.9">0.9 — Иная</option>
             </select>
-            <button class="btn btn-secondary" onclick="document.getElementById('filter-reason').value=''; renderStops();">Сбросить</button>
+            <button class="btn btn-secondary" onclick="document.getElementById('filter-reason').value=''; renderStops();"><i class="fa-solid fa-rotate-left"></i> Сбросить</button>
         </div>
         <table>
             <thead><tr>
@@ -198,7 +209,7 @@
                         <div class="form-group"><label>Реальная дата</label><input type="date" class="form-control" id="stop-date" required></div>
                         <div class="form-group"><label>Игровой день</label><input type="number" class="form-control" id="stop-game-day" required></div>
                     </div>
-                    <button type="submit" class="btn btn-gold" style="width:100%; justify-content:center;">Зафиксировать остановку</button>
+                    <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Зафиксировать остановку</button>
                 </form>
             </div>
         </div>
@@ -223,7 +234,7 @@
     <!-- PDF VIEWER -->
     <div class="modal" id="pdf-viewer-modal">
         <div class="modal-content">
-            <div class="modal-header"><h2>Просмотр PDF</h2><div style="display:flex; gap:10px;"><a id="pdf-dl" class="btn btn-gold" download>Скачать</a><button class="modal-close" onclick="closeModal('pdf-viewer-modal')">&times;</button></div></div>
+            <div class="modal-header"><h2>Просмотр PDF</h2><div style="display:flex; gap:10px;"><a id="pdf-dl" class="btn btn-primary" download>Скачать</a><button class="modal-close" onclick="closeModal('pdf-viewer-modal')">&times;</button></div></div>
             <div id="pdf-container"></div>
         </div>
     </div>
@@ -238,12 +249,17 @@
 
     let allCitizens = [], allVehicles = [], allStops = [], allDocs = [];
     let currentStopId = null;
+    let globalCurrentDay = 1;
 
     function showToast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3000); }
     function openModal(id) { document.getElementById(id).classList.add('active'); }
     function closeModal(id) { document.getElementById(id).classList.remove('active'); }
 
     async function init() {
+        // Получаем текущий игровой день
+        const { data: settings } = await supabaseClient.from('app_settings').select('current_day').eq('id', 1).maybeSingle();
+        if (settings) globalCurrentDay = settings.current_day;
+
         const { data: citizens } = await supabaseClient.from('profiles').select('*').eq('role', 'patient').order('last_name');
         allCitizens = citizens || [];
         const sel = document.getElementById('stop-patient');
@@ -295,7 +311,7 @@
                     <td>${s.reason_code}</td>
                     <td><b>${s.vehicle_model}</b><br><span class="plate">${s.vehicle_plate}</span></td>
                     <td>${fio}</td>
-                    <td><span style="font-weight:bold; color:var(--primary-dark);">${actionCount}</span></td>
+                    <td><span style="font-weight:bold; color:var(--primary);">${actionCount}</span></td>
                     <td style="max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${s.note || ''}">${s.note || '—'}</td>
                     <td>${s.status === 'open' ? '<span class="badge badge-open">Открыта</span>' : '<span class="badge badge-closed">Закрыта</span>'}</td>
                     <td>
@@ -318,7 +334,7 @@
     // --- СОЗДАНИЕ И УДАЛЕНИЕ ---
     function openStopModal() {
         document.getElementById('create-stop-form').reset();
-        document.getElementById('stop-game-day').value = 1;
+        document.getElementById('stop-game-day').value = globalCurrentDay; // <-- АВТОПОДСТАНОВКА ДНЯ
         document.getElementById('stop-date').value = new Date().toISOString().split('T')[0];
         document.getElementById('stop-vehicle-doc').innerHTML = '<option value="">-- Выберите ТС --</option>';
         openModal('create-stop-modal');
@@ -403,7 +419,7 @@
         let html = `
             <div style="display:flex; justify-content:space-between; margin-bottom:15px;">
                 <div>
-                    <h3 style="font-size:20px;">Остановка № ${s.doc_number}</h3>
+                    <h3 style="font-size:20px; color:var(--primary);">Остановка № ${s.doc_number}</h3>
                     <p style="color:var(--muted); font-size:13px;">Дата: ${new Date(s.created_at).toLocaleString()}</p>
                 </div>
                 <div style="display:flex; gap:10px; align-items:center;">
@@ -429,12 +445,12 @@
                 </div>
             </div>
 
-            <div class="info-block" style="margin-bottom:20px; background:#fffbeb; border-color:#fde68a;">
-                <h4 style="border-bottom-color:#fde68a; color:#b45309;"><i class="fa-solid fa-pen"></i> Примечание к остановке</h4>
+            <div class="info-block" style="margin-bottom:20px; background:#f0fdf4; border-color:#bbf7d0;">
+                <h4 style="border-bottom-color:#bbf7d0; color:#166534;"><i class="fa-solid fa-pen"></i> Примечание к остановке</h4>
                 ${s.status === 'open' 
-                    ? `<textarea class="form-control" id="edit-stop-note" rows="3" style="margin-bottom:10px; border-color:#fcd34d;">${s.note || ''}</textarea>
-                       <button class="btn btn-gold btn-sm" onclick="updateStopNote(${s.id})"><i class="fa-solid fa-save"></i> Сохранить примечание</button>`
-                    : `<p style="color:#b45309;">${s.note || '—'}</p>`
+                    ? `<textarea class="form-control" id="edit-stop-note" rows="3" style="margin-bottom:10px; border-color:#86efac;">${s.note || ''}</textarea>
+                       <button class="btn btn-primary btn-sm" onclick="updateStopNote(${s.id})" style="background:#166534;"><i class="fa-solid fa-save"></i> Сохранить примечание</button>`
+                    : `<p style="color:#166534;">${s.note || '—'}</p>`
                 }
             </div>
         `;
@@ -442,15 +458,15 @@
         if (s.status === 'open') {
             html += `
                 <div style="display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap;">
-                    <button class="btn btn-gold" onclick="addAction('generator-admin-order.html')"><i class="fa-solid fa-file-contract"></i> Постановление</button>
-                    <button class="btn btn-gold" onclick="addAction('generator-detention.html')"><i class="fa-solid fa-handcuffs"></i> Задержание</button>
-                    <button class="btn btn-gold" onclick="addAction('generator-protocol-search.html')"><i class="fa-solid fa-magnifying-glass"></i> Обыск</button>
-                    <button class="btn btn-primary" style="margin-left:auto;" onclick="closeStop(${s.id})"><i class="fa-solid fa-lock"></i> Закрыть остановку</button>
+                    <button class="btn btn-primary" onclick="addAction('generator-admin-order.html')"><i class="fa-solid fa-file-contract"></i> Постановление</button>
+                    <button class="btn btn-primary" onclick="addAction('generator-detention.html')"><i class="fa-solid fa-handcuffs"></i> Задержание</button>
+                    <button class="btn btn-primary" onclick="addAction('generator-protocol-search.html')"><i class="fa-solid fa-magnifying-glass"></i> Обыск</button>
+                    <button class="btn btn-danger" style="margin-left:auto;" onclick="closeStop(${s.id})"><i class="fa-solid fa-lock"></i> Закрыть остановку</button>
                 </div>
             `;
         }
 
-        html += `<h3 style="font-size:16px; margin-bottom:10px;">Процессуальные действия (${actions.length})</h3>`;
+        html += `<h3 style="font-size:16px; margin-bottom:10px; color:var(--primary);">Процессуальные действия (${actions.length})</h3>`;
         if (!actions.length) {
             html += `<p style="color:var(--muted); margin-bottom:20px;">Нет действий</p>`;
         } else {
@@ -458,7 +474,7 @@
                 html += `
                     <div class="action-card" onclick="openActionDetail(${a.id})">
                         <div>
-                            <b style="color:var(--primary-dark);">${a.document_type} № ${a.doc_number}</b>
+                            <b style="color:var(--primary);">${a.document_type} № ${a.doc_number}</b>
                             <div style="font-size:12px; color:var(--muted);">Статус: ${a.status === 'active' ? 'Действителен' : 'Аннулирован'}</div>
                         </div>
                         <i class="fa-solid fa-eye" style="color:var(--muted);"></i>
@@ -469,8 +485,8 @@
 
         if (protocol) {
             html += `
-                <h3 style="font-size:16px; margin-top:20px; margin-bottom:10px;">Протокол об остановке</h3>
-                <div class="action-card" onclick="openActionDetail(${protocol.id})" style="border-color:var(--success);">
+                <h3 style="font-size:16px; margin-top:20px; margin-bottom:10px; color:var(--primary);">Протокол об остановке</h3>
+                <div class="action-card" onclick="openActionDetail(${protocol.id})" style="border-color:var(--success); background:#f0fdf4;">
                     <div>
                         <b style="color:var(--success);">${protocol.document_type} № ${protocol.doc_number}</b>
                         <div style="font-size:12px; color:var(--muted);">Создан при закрытии</div>
@@ -508,7 +524,7 @@
                 <p><b>Статус:</b> ${doc.status === 'active' ? '<span style="color:var(--success); font-weight:bold;">Действителен</span>' : '<span style="color:var(--danger); font-weight:bold;">Аннулирован</span>'}</p>
             </div>
             <div style="margin-top:20px; display:flex; gap:10px;">
-                <button class="btn btn-gold" style="flex:1; justify-content:center;" onclick="viewPDF('${publicUrl}')"><i class="fa-solid fa-file-pdf"></i> Просмотр PDF</button>
+                <button class="btn btn-primary" style="flex:1; justify-content:center;" onclick="viewPDF('${publicUrl}')"><i class="fa-solid fa-file-pdf"></i> Просмотр PDF</button>
                 <a href="${publicUrl}" download class="btn btn-secondary" style="flex:1; justify-content:center;"><i class="fa-solid fa-download"></i> Скачать</a>
             </div>
         `;
