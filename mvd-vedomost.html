@@ -121,10 +121,36 @@
         .info-row:last-child { margin-bottom: 0; }
         .info-label { color: var(--text-muted); }
         .info-value { font-weight: 600; color: var(--text-main); text-align: right; }
+        
         .action-item { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px 20px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: all 0.2s; background: var(--surface); }
         .action-item:hover { border-color: var(--primary); box-shadow: 0 2px 8px rgba(37, 99, 235, 0.05); }
         .action-item-info h4 { font-size: 15px; font-weight: 700; color: var(--text-main); margin-bottom: 4px; }
         .action-item-info p { font-size: 13px; color: var(--text-muted); }
+
+        /* EMPTY STATE (КАК НА СКРИНЕ) */
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            background: #f8fafc;
+            border: 1px dashed var(--border);
+            border-radius: var(--radius-md);
+            margin-bottom: 24px;
+        }
+        .empty-state i {
+            font-size: 48px;
+            color: #cbd5e1;
+            margin-bottom: 16px;
+        }
+        .empty-state h3 {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--text-main);
+            margin-bottom: 8px;
+        }
+        .empty-state p {
+            font-size: 14px;
+            color: var(--text-muted);
+        }
 
         /* MODAL LAYOUT & SIDEBAR */
         .action-modal-layout { display: grid; grid-template-columns: 1fr 320px; gap: 24px; }
@@ -320,7 +346,7 @@
         </div>
     </div>
 
-    <!-- КАРТОЧКА ОСТАНОВКИ (С БОКОВОЙ ПАНЕЛЬЮ) -->
+    <!-- КАРТОЧКА ОСТАНОВКИ -->
     <div class="modal" id="detail-stop-modal">
         <div class="modal-content" style="max-width: 1050px;">
             <div class="modal-header">
@@ -361,7 +387,7 @@
         </div>
     </div>
 
-    <!-- КАРТОЧКА ДЕЙСТВИЯ (ОБЫЧНАЯ) -->
+    <!-- КАРТОЧКА ДЕЙСТВИЯ (ПРОСТАЯ) -->
     <div class="modal" id="action-detail-modal">
         <div class="modal-content" style="max-width: 500px;">
             <div class="modal-header">
@@ -733,7 +759,6 @@
         const s = allStops.find(x => x.id === id);
         if (!s) return;
         
-        // Показываем модалку с лоадером
         document.getElementById('detail-stop-content').innerHTML = '<div style="padding:40px; text-align:center;"><div class="spinner" style="margin:0 auto; border-top-color:var(--primary);"></div></div>';
         document.getElementById('detail-stop-modal').classList.add('active');
 
@@ -743,7 +768,6 @@
         const actions = docs.filter(d => d.document_type !== 'Протокол об остановке ТС');
         const protocol = docs.find(d => d.document_type === 'Протокол об остановке ТС');
 
-        // Грузим все документы гражданина для сайдбара
         const { data: citizenDocs } = await supabaseClient.from('documents').select('*').eq('patient_id', s.patient_id).order('created_at', { ascending: false });
         
         let sidebarHtml = '';
@@ -759,6 +783,28 @@
             });
         } else {
             sidebarHtml = '<div style="color:var(--text-muted); font-size:12px;">Нет документов</div>';
+        }
+
+        // Рендер списка действий или красивого пустого состояния
+        let actionsHtml = '';
+        if (!actions.length) {
+            actionsHtml = `
+                <div class="empty-state">
+                    <i class="fa-regular fa-clipboard"></i>
+                    <h3>Действий пока нет</h3>
+                    <p>Добавьте первое действие по этой остановке.</p>
+                </div>
+            `;
+        } else {
+            actionsHtml = actions.map(a => `
+                <div class="action-item" onclick="openActionDetail(${a.id})">
+                    <div class="action-item-info">
+                        <h4>${a.document_type} № ${a.doc_number}</h4>
+                        <p>Статус: <span style="color:${a.status === 'active' ? 'var(--success)' : 'var(--danger)'}; font-weight:600;">${a.status === 'active' ? 'Действителен' : 'Аннулирован'}</span></p>
+                    </div>
+                    <i class="fa-solid fa-chevron-right" style="color:var(--text-muted);"></i>
+                </div>
+            `).join('');
         }
 
         let html = `
@@ -815,16 +861,7 @@
 
                     <h3 style="font-size:18px; margin-bottom:16px; color:var(--text-main);">Действия по остановке <span style="color:var(--text-muted); font-weight:500;">(${actions.length})</span></h3>
                     
-                    ${!actions.length ? `<p style="color:var(--text-muted); margin-bottom:24px; font-size:14px;">Нет прикрепленных документов</p>` : ''}
-                    ${actions.map(a => `
-                        <div class="action-item" onclick="openActionDetail(${a.id})">
-                            <div class="action-item-info">
-                                <h4>${a.document_type} № ${a.doc_number}</h4>
-                                <p>Статус: <span style="color:${a.status === 'active' ? 'var(--success)' : 'var(--danger)'}; font-weight:600;">${a.status === 'active' ? 'Действителен' : 'Аннулирован'}</span></p>
-                            </div>
-                            <i class="fa-solid fa-chevron-right" style="color:var(--text-muted);"></i>
-                        </div>
-                    `).join('')}
+                    ${actionsHtml}
 
                     ${protocol ? `
                         <h3 style="font-size:18px; margin-top:24px; margin-bottom:16px; color:var(--text-main);">Итоговый протокол</h3>
