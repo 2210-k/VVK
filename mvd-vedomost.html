@@ -31,6 +31,7 @@
         .btn-gold:hover { background: var(--primary-dark); }
         .btn-secondary { background: #f1f5f9; color: var(--text); border: 1px solid var(--border); }
         .btn-secondary:hover { background: #e2e8f0; }
+        .btn-sm { padding: 6px 12px; font-size: 12px; }
         
         .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-bottom: 20px; }
         .stat-card { background: white; padding: 15px; border-radius: 12px; border: 1px solid var(--border); display: flex; align-items: center; gap: 15px; }
@@ -351,7 +352,7 @@
             vehicle_color: v.metadata?.color,
             vehicle_doc_number: v.doc_number,
             reason_code: document.getElementById('stop-reason').value,
-            note: document.getElementById('stop-note').value, // <-- ИСПРАВЛЕНО
+            note: document.getElementById('stop-note').value,
             real_date: document.getElementById('stop-date').value,
             game_day: parseInt(document.getElementById('stop-game-day').value),
             status: 'open',
@@ -368,7 +369,6 @@
     async function deleteStop(id) {
         if (!confirm('Вы уверены, что хотите удалить эту остановку и ВСЕ связанные с ней документы? Это действие необратимо.')) return;
         
-        // Удаляем из базы (связанные документы удалятся каскадно, благодаря ON DELETE CASCADE)
         const { error } = await supabaseClient.from('mvd_stops').delete().eq('id', id);
         if (error) {
             alert('Ошибка удаления: ' + error.message);
@@ -377,6 +377,17 @@
             closeModal('detail-stop-modal');
             loadStops();
         }
+    }
+
+    // --- РЕДАКТИРОВАНИЕ ПРИМЕЧАНИЯ ---
+    async function updateStopNote(id) {
+        const note = document.getElementById('edit-stop-note').value;
+        const { error } = await supabaseClient.from('mvd_stops').update({ note }).eq('id', id);
+        if (error) return alert('Ошибка: ' + error.message);
+        
+        showToast('Примечание обновлено');
+        await loadStops();
+        openStopDetails(id); // Обновляем карточку
     }
 
     // --- КАРТОЧКА ОСТАНОВКИ ---
@@ -418,9 +429,13 @@
                 </div>
             </div>
 
-            <div class="info-block" style="margin-bottom:20px;">
-                <h4>Примечание к остановке</h4>
-                <p>${s.note || '—'}</p>
+            <div class="info-block" style="margin-bottom:20px; background:#fffbeb; border-color:#fde68a;">
+                <h4 style="border-bottom-color:#fde68a; color:#b45309;"><i class="fa-solid fa-pen"></i> Примечание к остановке</h4>
+                ${s.status === 'open' 
+                    ? `<textarea class="form-control" id="edit-stop-note" rows="3" style="margin-bottom:10px; border-color:#fcd34d;">${s.note || ''}</textarea>
+                       <button class="btn btn-gold btn-sm" onclick="updateStopNote(${s.id})"><i class="fa-solid fa-save"></i> Сохранить примечание</button>`
+                    : `<p style="color:#b45309;">${s.note || '—'}</p>`
+                }
             </div>
         `;
 
