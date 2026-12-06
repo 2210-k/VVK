@@ -482,8 +482,14 @@
             selCheck.add(new Option(name, c.id));
         });
 
-        // Загружаем активные ТС для выпадающего списка
-        const { data: vehicles } = await supabaseClient.from('documents').select('*, profiles(last_name)').in('document_type', ['Договор аренды ТС', 'Паспорт ТС']).eq('status', 'active');
+        // Загружаем активные ТС для выпадающего списка (ТОЧНО КАК В ГЕНЕРАТОРЕ ПОСТАНОВЛЕНИЯ)
+        const { data: vehicles, error: vError } = await supabaseClient
+            .from('documents')
+            .select('doc_number, document_type, metadata, patient_id') 
+            .in('document_type', ['Договор аренды ТС', 'Паспорт ТС'])
+            .eq('status', 'active');
+            
+        if (vError) console.error("Ошибка загрузки ТС:", vError);
         allVehicles = vehicles || [];
 
         await loadStops();
@@ -692,7 +698,7 @@
         document.getElementById('stop-date').value = new Date().toISOString().split('T')[0];
         
         // Сброс полей ТС
-        document.getElementById('stop-vehicle-doc-select').innerHTML = '<option value="">-- Загрузка или ручной ввод --</option>';
+        document.getElementById('stop-vehicle-doc-select').value = '';
         document.getElementById('stop-vehicle-doc-num').value = '';
         document.getElementById('stop-vehicle-model').value = '';
         document.getElementById('stop-color').value = '';
@@ -705,6 +711,7 @@
         const pid = document.getElementById('stop-patient').value;
         
         // Очищаем поля ТС при смене гражданина
+        document.getElementById('stop-vehicle-doc-select').value = '';
         document.getElementById('stop-vehicle-doc-num').value = '';
         document.getElementById('stop-vehicle-model').value = '';
         document.getElementById('stop-color').value = '';
@@ -754,20 +761,6 @@
         inp.addEventListener('focus', () => { if (inp.value) inp.dispatchEvent(new Event('input')); });
         document.addEventListener('click', e => {
             if (e.target !== inp && e.target !== dd) dd.style.display = 'none';
-        });
-    }
-
-    // ФИЛЬТРАЦИЯ МАШИН ПО ГРАЖДАНИНУ (Опционально, оставлю вывод всех активных ТС, как в генераторе постановления)
-    function updateVehicleSelectOptions() {
-        const sel = document.getElementById('stop-vehicle-doc-select');
-        sel.innerHTML = '<option value="">-- Загрузка или ручной ввод --</option>';
-        allVehicles.forEach(doc => {
-            let fio = 'В архиве';
-            const c = allCitizens.find(x => x.id === doc.patient_id);
-            if (c) fio = `${c.first_name} ${c.patronymic || ''}`.trim();
-            const vName = doc.metadata?.vehicle_name ? ` - ${doc.metadata.vehicle_name}` : '';
-            const label = `${doc.doc_number} (${fio})${vName}`;
-            sel.add(new Option(label, doc.doc_number));
         });
     }
 
@@ -1035,8 +1028,10 @@
         sel.innerHTML = '<option value="">-- Загрузка или ручной ввод --</option>';
         allVehicles.forEach(doc => {
             let fio = 'В архиве';
-            const c = allCitizens.find(x => x.id === doc.patient_id);
-            if (c) fio = `${c.first_name} ${c.patronymic || ''}`.trim();
+            if (doc.patient_id) {
+                const c = allCitizens.find(x => x.id === doc.patient_id);
+                if (c) fio = `${c.first_name} ${c.patronymic || ''}`.trim();
+            }
             const vName = doc.metadata?.vehicle_name ? ` - ${doc.metadata.vehicle_name}` : '';
             const label = `${doc.doc_number} (${fio})${vName}`;
             sel.add(new Option(label, doc.doc_number));
