@@ -69,8 +69,9 @@
             <label>Должностное лицо — должность, специальное звание</label>
             <select id="template-official" class="form-select">
                 <option value="">-- Выбрать шаблон --</option>
-                <option value="инспектор ДПС УМВД России по Оренбургской области, генерал полиции">инспектор ДПС УМВД России по Оренбургской области, генерал полиции</option>
-                <option value="инспектор ДПС УМВД России по Оренбургской области, лейтенант полиции">инспектор ДПС УМВД России по Оренбургской области, лейтенант полиции</option>
+                <option value="инспектор ДПС УМВД России по Оренбургской области, генерал полиции">инспектор ДПС, генерал полиции</option>
+                <option value="инспектор ДПС УМВД России по Оренбургской области, лейтенант полиции">инспектор ДПС, лейтенант полиции</option>
+                <option value="инспектор ДПС УМВД России по Оренбургской области, майор полиции">инспектор ДПС, майор полиции</option>
             </select>
             <input type="text" id="official" placeholder="Должность и звание" required>
         </div>
@@ -217,7 +218,6 @@
     let currentPdfBlob = null;
     let currentStop = null;
 
-    // ТВОИ КООРДИНАТЫ
     const COORDS = {
         docNum: { xStart: 299, xEnd: 365, y: 713 },
         dateTop: { day: { xStart: 204, xEnd: 227, y: 677 }, month: { xStart: 235, xEnd: 298, y: 677 }, year: { xStart: 311, xEnd: 333, y: 677 } },
@@ -278,10 +278,10 @@
     }
 
     async function loadData() {
-        if (!stopId) { alert('Ошибка: нет ID остановки'); window.location.href = 'mvd_vedomost.html'; return; }
+        if (!stopId) { alert('Ошибка: нет ID остановки'); window.location.href = 'mvd-vedomost.html'; return; }
         
         const { data: stop } = await supabaseClient.from('mvd_stops').select('*').eq('id', stopId).single();
-        if (!stop) { alert('Остановка не найдена'); window.location.href = 'mvd_vedomost.html'; return; }
+        if (!stop) { alert('Остановка не найдена'); window.location.href = 'mvd-vedomost.html'; return; }
         currentStop = stop;
 
         const { data: p } = await supabaseClient.from('profiles').select('*').eq('id', stop.patient_id).single();
@@ -290,8 +290,8 @@
         document.getElementById('docNumber').value = stop.doc_number || '';
         document.getElementById('dayNumber').value = stop.game_day || 1;
         
-        document.getElementById('official').value = stop.inspector_position || 'Инспектор ДПС';
-        document.getElementById('officialName').value = stop.inspector_name || 'Иванов И.И.';
+        document.getElementById('official').value = stop.inspector_position || 'инспектор ДПС УМВД России по Оренбургской области, генерал полиции';
+        document.getElementById('officialName').value = stop.inspector_name || 'Иванов Иван Иванович';
         
         document.getElementById('firstName').value = p.first_name || '';
         document.getElementById('patronymic').value = p.patronymic || '';
@@ -322,7 +322,6 @@
         document.getElementById('stopAddress').value = 'г. Соль-Илецк, ул. Васильковая, д. 40/1';
         document.getElementById('stopReason').value = `${stop.reason_code} — ${stop.reason_code}`;
 
-        // Заполняем связанные документы (только текст, без номеров)
         const docFields = ['doc-1', 'doc-2', 'doc-3', 'doc-4', 'doc-5'];
         if (relatedDocs && relatedDocs.length) {
             relatedDocs.slice(0, 5).forEach((doc, i) => {
@@ -418,8 +417,8 @@
             drawCenteredInRange(page, getVal('dayNumber'), COORDS.dayNum.xStart, COORDS.dayNum.xEnd, COORDS.dayNum.y, opt);
             drawCenteredInRange(page, docNumber, COORDS.docNum.xStart, COORDS.docNum.xEnd, COORDS.docNum.y, opt);
 
-            // Должностное лицо
-            page.drawText(`${getVal('official')}`, { x: COORDS.ya.x, y: COORDS.ya.y, ...opt });
+            // Должностное лицо (Я, ...) - ТУТ ТЕПЕРЬ ДОЛЖНОСТЬ И ИМЯ
+            page.drawText(`${getVal('official')}, ${getVal('officialName')}`, { x: COORDS.ya.x, y: COORDS.ya.y, ...opt });
 
             // ТС
             page.drawText(`${getVal('vehicleModel')}, ${getVal('vehicleColor')}, ${getVal('vehiclePlate')}`, { x: COORDS.vehicle.x, y: COORDS.vehicle.y, ...opt });
@@ -462,13 +461,13 @@
                 ...opt, maxWidth: COORDS.result.maxWidth, lineHeight: COORDS.result.lineHeight, indent: COORDS.result.indent
             });
 
-            // Должностное лицо (низ)
-            page.drawText(`${getVal('official')}, ${getVal('officialName')}`, { x: COORDS.official.x, y: COORDS.official.y, ...opt });
+            // Должностное лицо (низ) - просто должность
+            page.drawText(`${getVal('official')}`, { x: COORDS.official.x, y: COORDS.official.y, ...opt });
 
             // Связанные документы (ТОЛЬКО НАЗВАНИЯ, БЕЗ НОМЕРОВ)
             for (let i = 1; i <= 5; i++) {
                 let val = getVal(`doc-${i}`).trim();
-                if (!val) val = '—'; // Если пусто, ставим прочерк
+                if (!val) val = '—';
                 page.drawText(val, { x: COORDS.relatedDocs[i-1].x, y: COORDS.relatedDocs[i-1].y, ...opt });
             }
 
