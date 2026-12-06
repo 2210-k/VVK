@@ -106,12 +106,22 @@
         .modal-body { padding: 24px; }
 
         /* FORMS */
-        .form-group { margin-bottom: 20px; }
+        .form-group { margin-bottom: 20px; position: relative; }
         .form-group label { display: block; font-size: 13px; font-weight: 600; color: var(--text-main); margin-bottom: 8px; }
         .form-control { width: 100%; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: inherit; font-size: 14px; color: var(--text-main); outline: none; transition: all 0.2s; background: #f8fafc; }
         .form-control:focus { border-color: var(--primary); background: white; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
-        .form-control[readonly] { background: #f1f5f9; cursor: not-allowed; color: var(--text-muted); }
         .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .form-select { background-color: #eef5ff; font-weight: bold; cursor: pointer; margin-bottom: 5px; }
+
+        /* AUTOCOMPLETE */
+        .autocomplete-dropdown {
+            position: absolute; top: 100%; left: 0; right: 0;
+            background: white; border: 1px solid var(--border); border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+            max-height: 220px; overflow-y: auto; z-index: 100;
+            display: none; box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .autocomplete-item { padding: 10px 14px; cursor: pointer; border-bottom: 1px solid #eee; font-size: 13px; }
+        .autocomplete-item:hover { background-color: #f1f5f9; }
 
         /* DETAILS */
         .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
@@ -272,35 +282,38 @@
                             <option value="">-- Выберите гражданина --</option>
                         </select>
                     </div>
-                    
+
+                    <!-- БЛОК ТС (КАК В ГЕНЕРАТОРЕ ПОСТАНОВЛЕНИЯ) -->
                     <div class="form-row">
                         <div class="form-group">
-                            <label>Транспортное средство (из базы)</label>
-                            <select class="form-control" id="stop-vehicle-doc" onchange="onVehicleSelect()">
-                                <option value="">-- Ввести данные вручную --</option>
+                            <label>№ документа на Т/С (выбор из базы)</label>
+                            <select class="form-control form-select" id="stop-vehicle-doc-select" onchange="onVehicleDocSelect()">
+                                <option value="">-- Загрузка или ручной ввод --</option>
                             </select>
                         </div>
                         <div class="form-group">
-                            <label>Модель ТС</label>
-                            <input type="text" class="form-control" id="stop-vehicle-model" placeholder="Например: ВАЗ-2107" required>
-                        </div>
-                    </div>
-
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label>Госномер</label>
-                            <input type="text" class="form-control" id="stop-plate" placeholder="А123ВС156" required>
-                        </div>
-                        <div class="form-group">
-                            <label>Цвет ТС</label>
-                            <input type="text" class="form-control" id="stop-color" placeholder="Например: Белый" required>
+                            <label>№ документа на Т/С (вручную)</label>
+                            <input type="text" class="form-control" id="stop-vehicle-doc-num" placeholder="Введите вручную или выберите выше">
                         </div>
                     </div>
 
                     <div class="form-group">
-                        <label>Номер документа на ТС</label>
-                        <input type="text" class="form-control" id="stop-vehicle-doc-num" placeholder="Например: 1234 567890">
+                        <label>Марка / модель (начните вводить для поиска)</label>
+                        <input type="text" class="form-control" id="stop-vehicle-model" placeholder="Например: Lada Granta" required autocomplete="off">
+                        <div id="stop-vehicle-dropdown" class="autocomplete-dropdown"></div>
                     </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Цвет ТС</label>
+                            <input type="text" class="form-control" id="stop-color" placeholder="Например: Белый" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Гос. регистрационный знак</label>
+                            <input type="text" class="form-control" id="stop-plate" placeholder="Например: А123ВС156" required>
+                        </div>
+                    </div>
+                    <!-- КОНЕЦ БЛОКА ТС -->
 
                     <div class="form-group">
                         <label>Причина остановки</label>
@@ -419,6 +432,26 @@
     let sortField = 'created_at';
     let sortOrder = 'desc';
 
+    // База моделей для автокомплита
+    const VEHICLES = [
+        'Горный велосипед','Электрический велосипед','ЗАЗ-966 «Запорожец»',
+        'Lada -1111 «Ока»','Ваз-2105','Ваз-2104','Ваз-2107','Ваз-2114',
+        'Lada Granta','Lada Kalina (ВАЗ-2192, хэтчбек)','Lada Kalina (ВАЗ-2194, универсал)',
+        'Lada Kalina (ВАЗ-1117, седан)','Lada Kalina (ВАЗ-1118, хэтчбек)','Lada Kalina (ВАЗ-1119, универсал)',
+        'Ford Fiesta','Ford Focus','Ford Bronco','Ford Crown Victoria',
+        'Lifan X60','Lifan X50','Lifan Solano','Lifan Breez','Lada Iskra',
+        'Lada Vesta New','Lada Vesta SW','Lada Vesta SW-Такси','Lada Niva Travel',
+        'Audi A4','BMW Z4','BMW 1-series','Alfa Romeo Mita','Citroen C6',
+        'Ferrari F430','Mini','Renault Logan','Porsche 911','Nissan 350Z',
+        'Mitsubishi Lanser Evo X','Mazda MX-5','Kia Spectra','Jeep Liberty',
+        'Range Rover Sport','Hyundai Genesis','Honda pilot','Газ- 3302',
+        'КамАЗ-54901','КамАЗ КО-440А1 (мусоровоз)','Pegeot Boxer (груз)',
+        'Volkswagen LT','Mersedes-Benz Sprinter (груз)','Паз-3205',
+        'Mersedes-Benz Sprinter (пасс)','Yamaha YZF-R1','Harley-Davidson',
+        'Honda Gold Wing','Yamaha MT-03.','Honda CB300R','Wels 200CC EVO',
+        'Курьерский скутер Honda Dio AF62','Can-am SPYDER F3'
+    ];
+
     function showToast(msg, isError = false) { 
         const t = document.getElementById('toast'); 
         const txt = document.getElementById('toast-text');
@@ -449,6 +482,7 @@
             selCheck.add(new Option(name, c.id));
         });
 
+        // Загружаем активные ТС для выпадающего списка
         const { data: vehicles } = await supabaseClient.from('documents').select('*, profiles(last_name)').in('document_type', ['Договор аренды ТС', 'Паспорт ТС']).eq('status', 'active');
         allVehicles = vehicles || [];
 
@@ -657,44 +691,84 @@
         document.getElementById('stop-game-day').value = globalCurrentDay;
         document.getElementById('stop-date').value = new Date().toISOString().split('T')[0];
         
-        const sel = document.getElementById('stop-vehicle-doc');
-        sel.innerHTML = '<option value="">-- Ввести данные вручную --</option>';
-        
-        // Очищаем поля, чтобы можно было вписать вручную
-        document.getElementById('stop-vehicle-model').value = '';
-        document.getElementById('stop-plate').value = '';
-        document.getElementById('stop-color').value = '';
+        // Сброс полей ТС
+        document.getElementById('stop-vehicle-doc-select').innerHTML = '<option value="">-- Загрузка или ручной ввод --</option>';
         document.getElementById('stop-vehicle-doc-num').value = '';
+        document.getElementById('stop-vehicle-model').value = '';
+        document.getElementById('stop-color').value = '';
+        document.getElementById('stop-plate').value = '';
         
         openModal('create-stop-modal');
     }
 
     function onPatientSelect() {
         const pid = document.getElementById('stop-patient').value;
-        const sel = document.getElementById('stop-vehicle-doc');
-        sel.innerHTML = '<option value="">-- Ввести данные вручную --</option>';
         
-        // Очищаем поля при смене гражданина
-        document.getElementById('stop-vehicle-model').value = '';
-        document.getElementById('stop-plate').value = '';
-        document.getElementById('stop-color').value = '';
+        // Очищаем поля ТС при смене гражданина
         document.getElementById('stop-vehicle-doc-num').value = '';
+        document.getElementById('stop-vehicle-model').value = '';
+        document.getElementById('stop-color').value = '';
+        document.getElementById('stop-plate').value = '';
 
         if (!pid) return;
-        const v = allVehicles.filter(x => x.patient_id === pid);
-        v.forEach(x => sel.add(new Option(`${x.metadata?.vehicle_name || 'ТС'} (${x.metadata?.plate || ''})`, x.id)));
     }
 
-    function onVehicleSelect() {
-        const v = allVehicles.find(x => x.id == document.getElementById('stop-vehicle-doc').value);
-        if (!v) {
-            // Если выбрали "Ввести вручную", просто ничего не делаем (оставляем поля пустыми или даем вписать)
-            return;
+    // АВТОЗАПОЛНЕНИЕ ПРИ ВЫБОРЕ ДОКУМЕНТА ИЗ БАЗЫ
+    function onVehicleDocSelect() {
+        const selectedNum = document.getElementById('stop-vehicle-doc-select').value;
+        if (!selectedNum) return;
+
+        const doc = allVehicles.find(d => d.doc_number === selectedNum);
+        if (!doc) return;
+
+        document.getElementById('stop-vehicle-doc-num').value = doc.doc_number;
+        if (doc.metadata) {
+            document.getElementById('stop-vehicle-model').value = doc.metadata.vehicle_name || '';
+            document.getElementById('stop-color').value = doc.metadata.color || '';
+            document.getElementById('stop-plate').value = doc.metadata.plate || '';
         }
-        document.getElementById('stop-vehicle-model').value = v.metadata?.vehicle_name || '';
-        document.getElementById('stop-plate').value = v.metadata?.plate || '';
-        document.getElementById('stop-color').value = v.metadata?.color || '';
-        document.getElementById('stop-vehicle-doc-num').value = v.doc_number || '';
+    }
+
+    // ИНИЦИАЛИЗАЦИЯ АВТОКОМПЛИТА ДЛЯ ТС
+    function initVehicleAutocomplete() {
+        const inp = document.getElementById('stop-vehicle-model');
+        const dd = document.getElementById('stop-vehicle-dropdown');
+
+        inp.addEventListener('input', () => {
+            const q = inp.value.toLowerCase();
+            dd.innerHTML = '';
+            if (!q) { dd.style.display = 'none'; return; }
+            const matches = VEHICLES.filter(v => v.toLowerCase().includes(q));
+            if (matches.length) {
+                matches.forEach(v => {
+                    const div = document.createElement('div');
+                    div.className = 'autocomplete-item';
+                    div.textContent = v;
+                    div.onclick = () => { inp.value = v; dd.style.display = 'none'; };
+                    dd.appendChild(div);
+                });
+                dd.style.display = 'block';
+            } else dd.style.display = 'none';
+        });
+
+        inp.addEventListener('focus', () => { if (inp.value) inp.dispatchEvent(new Event('input')); });
+        document.addEventListener('click', e => {
+            if (e.target !== inp && e.target !== dd) dd.style.display = 'none';
+        });
+    }
+
+    // ФИЛЬТРАЦИЯ МАШИН ПО ГРАЖДАНИНУ (Опционально, оставлю вывод всех активных ТС, как в генераторе постановления)
+    function updateVehicleSelectOptions() {
+        const sel = document.getElementById('stop-vehicle-doc-select');
+        sel.innerHTML = '<option value="">-- Загрузка или ручной ввод --</option>';
+        allVehicles.forEach(doc => {
+            let fio = 'В архиве';
+            const c = allCitizens.find(x => x.id === doc.patient_id);
+            if (c) fio = `${c.first_name} ${c.patronymic || ''}`.trim();
+            const vName = doc.metadata?.vehicle_name ? ` - ${doc.metadata.vehicle_name}` : '';
+            const label = `${doc.doc_number} (${fio})${vName}`;
+            sel.add(new Option(label, doc.doc_number));
+        });
     }
 
     document.getElementById('create-stop-form').addEventListener('submit', async (e) => {
@@ -702,7 +776,6 @@
         const btn = e.target.querySelector('button[type="submit"]');
         btn.disabled = true; btn.textContent = 'Создание...';
 
-        // Берем данные напрямую из полей формы (это позволяет вводить вручную)
         const payload = {
             doc_number: `0154${String(Math.floor(Math.random() * 999)).padStart(3, '0')}`,
             patient_id: document.getElementById('stop-patient').value,
@@ -955,7 +1028,21 @@
         }
     }
 
-    init();
+    // Запуск
+    init().then(() => {
+        // Заполняем выпадающий список машин после загрузки данных
+        const sel = document.getElementById('stop-vehicle-doc-select');
+        sel.innerHTML = '<option value="">-- Загрузка или ручной ввод --</option>';
+        allVehicles.forEach(doc => {
+            let fio = 'В архиве';
+            const c = allCitizens.find(x => x.id === doc.patient_id);
+            if (c) fio = `${c.first_name} ${c.patronymic || ''}`.trim();
+            const vName = doc.metadata?.vehicle_name ? ` - ${doc.metadata.vehicle_name}` : '';
+            const label = `${doc.doc_number} (${fio})${vName}`;
+            sel.add(new Option(label, doc.doc_number));
+        });
+        initVehicleAutocomplete();
+    });
 </script>
 </body>
 </html>
