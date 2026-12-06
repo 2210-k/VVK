@@ -56,7 +56,7 @@
         .stat-content p { font-size: 13px; color: var(--text-muted); font-weight: 500; margin-top: 2px; }
 
         /* TABLE PANEL */
-        .panel { background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--border); overflow: hidden; }
+        .panel { background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--border); overflow: hidden; position: relative; }
         .panel-header { padding: 20px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; }
         .panel-title { font-size: 18px; font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 10px; }
         .panel-title i { color: var(--primary); }
@@ -127,11 +127,7 @@
         .action-item-info p { font-size: 13px; color: var(--text-muted); }
 
         /* EMPTY STATE */
-        .empty-state {
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            padding: 40px 20px; background: #f8fafc; border: 1px dashed var(--border);
-            border-radius: var(--radius-md); margin-bottom: 24px; text-align: center;
-        }
+        .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px; background: #f8fafc; border: 1px dashed var(--border); border-radius: var(--radius-md); margin-bottom: 24px; text-align: center; }
         .empty-state i { font-size: 48px; color: #cbd5e1; margin-bottom: 16px; }
         .empty-state h3 { font-size: 16px; font-weight: 700; color: var(--text-main); margin-bottom: 8px; }
         .empty-state p { font-size: 13px; color: var(--text-muted); max-width: 300px; }
@@ -139,7 +135,6 @@
         /* MODAL LAYOUT & SIDEBAR */
         .action-modal-layout { display: grid; grid-template-columns: 1fr 320px; gap: 24px; }
         @media (max-width: 850px) { .action-modal-layout { grid-template-columns: 1fr; } }
-        
         .sidebar-docs { background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px; height: fit-content; max-height: 80vh; overflow-y: auto; position: sticky; top: 20px; }
         .sidebar-docs h4 { font-size: 13px; color: var(--text-muted); text-transform: uppercase; margin-bottom: 15px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
         .sidebar-doc-item { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: white; margin-bottom: 10px; font-size: 12px; transition: all 0.2s; cursor: pointer; }
@@ -171,7 +166,6 @@
 </head>
 <body>
 
-    <!-- HEADER -->
     <nav class="top-nav">
         <div class="nav-brand">
             <div class="nav-brand-icon"><i class="fa-solid fa-shield-halved"></i></div>
@@ -194,7 +188,6 @@
     </nav>
 
     <div class="container">
-        <!-- STATS -->
         <div class="stats-grid">
             <div class="stat-card">
                 <div class="stat-icon" style="background:#eff6ff; color:#3b82f6;"><i class="fa-solid fa-car"></i></div>
@@ -210,8 +203,7 @@
             </div>
         </div>
 
-        <!-- MAIN TABLE -->
-        <div class="panel" style="position:relative;">
+        <div class="panel">
             <div class="loader-overlay" id="loader"><div class="spinner"></div></div>
             <div class="panel-header">
                 <div class="panel-title"><i class="fa-solid fa-list-ul"></i> Журнал остановок</div>
@@ -280,28 +272,36 @@
                             <option value="">-- Выберите гражданина --</option>
                         </select>
                     </div>
+                    
                     <div class="form-row">
                         <div class="form-group">
-                            <label>Транспортное средство</label>
-                            <select class="form-control" id="stop-vehicle-doc" required onchange="onVehicleSelect()">
-                                <option value="">-- Сначала выберите водителя --</option>
+                            <label>Транспортное средство (из базы)</label>
+                            <select class="form-control" id="stop-vehicle-doc" onchange="onVehicleSelect()">
+                                <option value="">-- Ввести данные вручную --</option>
                             </select>
                         </div>
                         <div class="form-group">
-                            <label>Цвет ТС</label>
-                            <input type="text" class="form-control" id="stop-color" readonly>
+                            <label>Модель ТС</label>
+                            <input type="text" class="form-control" id="stop-vehicle-model" placeholder="Например: ВАЗ-2107" required>
                         </div>
                     </div>
+
                     <div class="form-row">
                         <div class="form-group">
-                            <label>Номер документа на ТС</label>
-                            <input type="text" class="form-control" id="stop-vehicle-doc-num" readonly>
+                            <label>Госномер</label>
+                            <input type="text" class="form-control" id="stop-plate" placeholder="А123ВС156" required>
                         </div>
                         <div class="form-group">
-                            <label>Модель ТС</label>
-                            <input type="text" class="form-control" id="stop-vehicle-model" readonly>
+                            <label>Цвет ТС</label>
+                            <input type="text" class="form-control" id="stop-color" placeholder="Например: Белый" required>
                         </div>
                     </div>
+
+                    <div class="form-group">
+                        <label>Номер документа на ТС</label>
+                        <input type="text" class="form-control" id="stop-vehicle-doc-num" placeholder="Например: 1234 567890">
+                    </div>
+
                     <div class="form-group">
                         <label>Причина остановки</label>
                         <select class="form-control" id="stop-reason" required>
@@ -382,7 +382,7 @@
         </div>
     </div>
 
-    <!-- PDF VIEWER -->
+    <!-- PDF VIEWER (ИСПРАВЛЕННЫЙ) -->
     <div class="modal" id="pdf-viewer-modal">
         <div class="modal-content">
             <div class="modal-header">
@@ -392,11 +392,13 @@
                     <button class="modal-close" onclick="closeModal('pdf-viewer-modal')"><i class="fa-solid fa-xmark"></i></button>
                 </div>
             </div>
-            <div id="pdf-container"></div>
+            <!-- Для телефона -->
+            <div id="pdf-container" style="display:none; flex: 1; overflow-y: auto; background: #1e293b; padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 15px; border-radius: 0 0 var(--radius-lg) var(--radius-lg);"></div>
+            <!-- Для ПК -->
+            <iframe id="pdf-iframe" style="display:none; flex:1; width:100%; border:none; border-radius:0 0 var(--radius-lg) var(--radius-lg); background: #52525b;"></iframe>
         </div>
     </div>
 
-    <!-- TOAST -->
     <div class="toast" id="toast">
         <i class="fa-solid fa-circle-check"></i>
         <span id="toast-text"></span>
@@ -654,14 +656,30 @@
         document.getElementById('create-stop-form').reset();
         document.getElementById('stop-game-day').value = globalCurrentDay;
         document.getElementById('stop-date').value = new Date().toISOString().split('T')[0];
-        document.getElementById('stop-vehicle-doc').innerHTML = '<option value="">-- Сначала выберите водителя --</option>';
+        
+        const sel = document.getElementById('stop-vehicle-doc');
+        sel.innerHTML = '<option value="">-- Ввести данные вручную --</option>';
+        
+        // Очищаем поля, чтобы можно было вписать вручную
+        document.getElementById('stop-vehicle-model').value = '';
+        document.getElementById('stop-plate').value = '';
+        document.getElementById('stop-color').value = '';
+        document.getElementById('stop-vehicle-doc-num').value = '';
+        
         openModal('create-stop-modal');
     }
 
     function onPatientSelect() {
         const pid = document.getElementById('stop-patient').value;
         const sel = document.getElementById('stop-vehicle-doc');
-        sel.innerHTML = '<option value="">-- Выберите ТС --</option>';
+        sel.innerHTML = '<option value="">-- Ввести данные вручную --</option>';
+        
+        // Очищаем поля при смене гражданина
+        document.getElementById('stop-vehicle-model').value = '';
+        document.getElementById('stop-plate').value = '';
+        document.getElementById('stop-color').value = '';
+        document.getElementById('stop-vehicle-doc-num').value = '';
+
         if (!pid) return;
         const v = allVehicles.filter(x => x.patient_id === pid);
         v.forEach(x => sel.add(new Option(`${x.metadata?.vehicle_name || 'ТС'} (${x.metadata?.plate || ''})`, x.id)));
@@ -669,10 +687,14 @@
 
     function onVehicleSelect() {
         const v = allVehicles.find(x => x.id == document.getElementById('stop-vehicle-doc').value);
-        if (!v) return;
-        document.getElementById('stop-vehicle-doc-num').value = v.doc_number;
-        document.getElementById('stop-color').value = v.metadata?.color || '';
+        if (!v) {
+            // Если выбрали "Ввести вручную", просто ничего не делаем (оставляем поля пустыми или даем вписать)
+            return;
+        }
         document.getElementById('stop-vehicle-model').value = v.metadata?.vehicle_name || '';
+        document.getElementById('stop-plate').value = v.metadata?.plate || '';
+        document.getElementById('stop-color').value = v.metadata?.color || '';
+        document.getElementById('stop-vehicle-doc-num').value = v.doc_number || '';
     }
 
     document.getElementById('create-stop-form').addEventListener('submit', async (e) => {
@@ -680,14 +702,14 @@
         const btn = e.target.querySelector('button[type="submit"]');
         btn.disabled = true; btn.textContent = 'Создание...';
 
-        const v = allVehicles.find(x => x.id == document.getElementById('stop-vehicle-doc').value);
+        // Берем данные напрямую из полей формы (это позволяет вводить вручную)
         const payload = {
             doc_number: `0154${String(Math.floor(Math.random() * 999)).padStart(3, '0')}`,
             patient_id: document.getElementById('stop-patient').value,
-            vehicle_model: v.metadata?.vehicle_name,
-            vehicle_plate: v.metadata?.plate,
-            vehicle_color: v.metadata?.color,
-            vehicle_doc_number: v.doc_number,
+            vehicle_model: document.getElementById('stop-vehicle-model').value,
+            vehicle_plate: document.getElementById('stop-plate').value,
+            vehicle_color: document.getElementById('stop-color').value,
+            vehicle_doc_number: document.getElementById('stop-vehicle-doc-num').value,
             reason_code: document.getElementById('stop-reason').value,
             note: document.getElementById('stop-note').value,
             real_date: document.getElementById('stop-date').value,
@@ -737,7 +759,7 @@
         openStopDetails(id);
     }
 
-    // --- КАРТОЧКА ОСТАНОВКИ (С БОКОВОЙ ПАНЕЛЬЮ И КРАСИВЫМ ПУСТЫМ СОСТОЯНИЕМ) ---
+    // --- КАРТОЧКА ОСТАНОВКИ ---
     async function openStopDetails(id) {
         currentStopId = id;
         const s = allStops.find(x => x.id === id);
@@ -893,25 +915,44 @@
         openModal('action-detail-modal');
     }
 
+    // --- ИСПРАВЛЕННЫЙ ПРОСМОТР PDF ---
     async function viewPDF(url) {
         document.getElementById('pdf-dl').href = url;
         closeModal('action-detail-modal');
         openModal('pdf-viewer-modal');
-        const c = document.getElementById('pdf-container');
-        c.innerHTML = '<div class="spinner" style="border-top-color:white; margin-top:20px;"></div>';
-        try {
-            const pdf = await pdfjsLib.getDocument(url).promise;
-            c.innerHTML = '';
-            for (let i = 1; i <= pdf.numPages; i++) {
-                const page = await pdf.getPage(i);
-                const viewport = page.getViewport({ scale: 1.5 });
-                const canvas = document.createElement('canvas');
-                canvas.height = viewport.height; canvas.width = viewport.width;
-                canvas.style.width = '100%'; canvas.style.maxWidth = '800px';
-                c.appendChild(canvas);
-                await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        
+        const container = document.getElementById('pdf-container');
+        const iframe = document.getElementById('pdf-iframe');
+        const isMobile = window.innerWidth <= 768;
+
+        if (!isMobile) {
+            // ПК: используем стандартный iframe
+            container.style.display = 'none';
+            iframe.style.display = 'block';
+            iframe.src = url;
+        } else {
+            // Телефон: рендерим в canvas
+            iframe.style.display = 'none';
+            container.style.display = 'flex';
+            container.innerHTML = '<div class="spinner" style="border-top-color:white; margin-top:20px;"></div>';
+            try {
+                const pdf = await pdfjsLib.getDocument(url).promise;
+                container.innerHTML = '';
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const viewport = page.getViewport({ scale: 1.5 });
+                    const canvas = document.createElement('canvas');
+                    canvas.height = viewport.height; 
+                    canvas.width = viewport.width;
+                    canvas.style.width = '100%'; 
+                    canvas.style.maxWidth = '800px';
+                    container.appendChild(canvas);
+                    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+                }
+            } catch (e) { 
+                container.innerHTML = '<p style="color:white;">Ошибка загрузки документа</p>'; 
             }
-        } catch (e) { c.innerHTML = '<p style="color:white;">Ошибка загрузки документа</p>'; }
+        }
     }
 
     init();
