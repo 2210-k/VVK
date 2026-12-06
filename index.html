@@ -12,7 +12,7 @@
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
     
     <style>
-        :root { --primary: #1e3a8a; --bg: #f3f4f6; --text: #333; --danger: #ef4444; --success: #10b981; --gold: #f59e0b; }
+        :root { --primary: #1e3a8a; --bg: #f3f4f6; --text: #333; --danger: #ef4444; --success: #10b981; --gold: #f59e0b; --warning: #f59e0b; }
         body { margin: 0; font-family: sans-serif; background: var(--bg); color: var(--text); padding-bottom: 60px; }
         
         #auth-screen { display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 15px; box-sizing: border-box; }
@@ -886,71 +886,95 @@
 
         async function cleanupRelatedForDocument(docId, mode) {
             const { data: doc } = await supabaseClient.from('documents').select('*').eq('id', docId).maybeSingle();
-            if (!doc) return;
+            if (!doc || !doc.doc_number) return;
 
-            if (doc.document_type === 'Постановление об адм. правонарушении') {
+            const docNum = doc.doc_number;
+
+            // 1. Штрафы — ищем по doc_number без проверки document_type
+            try {
                 if (mode === 'revoke') {
-                    await supabaseClient.from('bank_fines').update({ status: 'cancelled' }).eq('doc_number', doc.doc_number);
+                    const { error } = await supabaseClient.from('bank_fines')
+                        .update({ status: 'cancelled' })
+                        .eq('doc_number', docNum);
+                    if (error) console.error('cleanup fines (revoke):', error);
                 } else if (mode === 'delete') {
-                    await supabaseClient.from('bank_fines').delete().eq('doc_number', doc.doc_number);
+                    const { error } = await supabaseClient.from('bank_fines')
+                        .delete()
+                        .eq('doc_number', docNum);
+                    if (error) console.error('cleanup fines (delete):', error);
                 }
-            }
-            
-            if (doc.document_type === 'Договор кредита') {
-                const { data: credit } = await supabaseClient.from('bank_credits').select('*').eq('doc_number', doc.doc_number).maybeSingle();
+            } catch (e) { console.error('cleanup fines catch:', e); }
+
+            // 2. Кредиты — ищем по doc_number
+            try {
+                const { data: credit } = await supabaseClient.from('bank_credits')
+                    .select('*')
+                    .eq('doc_number', docNum)
+                    .maybeSingle();
+
                 if (credit) {
+                    const { data: acc } = await supabaseClient.from('bank_accounts')
+                        .select('balance')
+                        .eq('user_id', credit.user_id)
+                        .maybeSingle();
+
+                    const currentBal = acc ? Number(acc.balance) : 0;
+                    const amountIssued = Number(credit.amount);
+                    const newBal = currentBal - amountIssued;
+
+                    await supabaseClient.from('bank_accounts').upsert({
+                        user_id: credit.user_id,
+                        balance: newBal
+                    });
+
+                    await supabaseClient.from('bank_transactions').insert({
+                        user_id: credit.user_id,
+                        amount: -amountIssued,
+                        type: 'credit_cancel',
+                        description: `${mode === 'revoke' ? 'Аннулирование' : 'Удаление'} кредита №${credit.doc_number}`,
+                        game_day: globalCurrentDay
+                    });
+
                     if (mode === 'revoke') {
-                        // Возвращаем деньги
-                        const { data: acc } = await supabaseClient.from('bank_accounts').select('balance').eq('user_id', credit.user_id).maybeSingle();
-                        const currentBal = acc ? Number(acc.balance) : 0;
-                        const amountIssued = Number(credit.amount);
-                        await supabaseClient.from('bank_accounts').upsert({ user_id: credit.user_id, balance: currentBal - amountIssued });
-                        await supabaseClient.from('bank_transactions').insert({ user_id: credit.user_id, amount: -amountIssued, type: 'credit_cancel', description: `Аннулирование кредита №${credit.doc_number}`, game_day: globalCurrentDay });
-                        
-                        await supabaseClient.from('bank_credits').update({ status: 'cancelled' }).eq('id', credit.id);
-                    } else if (mode === 'delete') {
-                        // Возвращаем деньги
-                        const { data: acc } = await supabaseClient.from('bank_accounts').select('balance').eq('user_id', credit.user_id).maybeSingle();
-                        const currentBal = acc ? Number(acc.balance) : 0;
-                        const amountIssued = Number(credit.amount);
-                        await supabaseClient.from('bank_accounts').upsert({ user_id: credit.user_id, balance: currentBal - amountIssued });
-                        await supabaseClient.from('bank_transactions').insert({ user_id: credit.user_id, amount: -amountIssued, type: 'credit_cancel', description: `Удаление кредита №${credit.doc_number}`, game_day: globalCurrentDay });
-                        
-                        await supabaseClient.from('bank_credits').delete().eq('id', credit.id);
+                        await supabaseClient.from('bank_credits')
+                            .update({ status: 'cancelled' })
+                            .eq('id', credit.id);
+                    } else {
+                        await supabaseClient.from('bank_credits')
+                            .delete()
+                            .eq('id', credit.id);
                     }
                 }
-            }
+            } catch (e) { console.error('cleanup credits catch:', e); }
         }
 
         async function revokeDoc(docId) {
             if (!confirm("Аннулировать документ?\n\nСвязанный штраф/кредит будет ОТМЕНЁН в банке.\nПри аннулировании кредита выданная сумма спишется с баланса.")) return;
-            
+
             await cleanupRelatedForDocument(docId, 'revoke');
             const { error } = await supabaseClient.from('documents').update({ status: 'revoked' }).eq('id', docId);
-            
-            if (error) alert("Ошибка: " + error.message);
-            else {
-                if (currentState.view === 'org') loadOrgDocs();
-                else loadAllDocs();
-                updateStats();
-                if (currentState.view === 'bank') loadBankData();
-            }
+
+            if (error) { alert("Ошибка: " + error.message); return; }
+
+            if (currentState.view === 'org') await loadOrgDocs();
+            else if (currentState.view === 'all_docs') await loadAllDocs();
+            updateStats();
+            if (currentState.view === 'bank') await loadBankData();
         }
 
         async function deleteDoc(docId, filePath) {
             if (!confirm("Удалить документ навсегда?\n\nСвязанный штраф/кредит будет УДАЛЁН из банка.\nПри удалении кредита выданная сумма спишется с баланса.")) return;
-            
+
             await cleanupRelatedForDocument(docId, 'delete');
-            try { await supabaseClient.storage.from('documents').remove([filePath]); } catch(e){}
+            try { await supabaseClient.storage.from('documents').remove([filePath]); } catch (e) {}
             const { error } = await supabaseClient.from('documents').delete().eq('id', docId);
-            
-            if (error) alert("Ошибка: " + error.message);
-            else {
-                if (currentState.view === 'org') loadOrgDocs();
-                else loadAllDocs();
-                updateStats();
-                if (currentState.view === 'bank') loadBankData();
-            }
+
+            if (error) { alert("Ошибка: " + error.message); return; }
+
+            if (currentState.view === 'org') await loadOrgDocs();
+            else if (currentState.view === 'all_docs') await loadAllDocs();
+            updateStats();
+            if (currentState.view === 'bank') await loadBankData();
         }
 
         async function fetchCitizensData() {
@@ -2326,7 +2350,7 @@
                 drawCentered(String(globalCurrentDay), COORDS.dayNum.xStart, COORDS.dayNum.xEnd, COORDS.dayNum.y, opt10);
                 drawCentered(docNum, COORDS.docNum.xStart, COORDS.docNum.xEnd, COORDS.docNum.y, opt10);
 
-                const borrowerName = `${selectedBankClient.first_name || ''} ${selectedBankClient.patronymic || ''}`.trim();
+                const borrowerName = `${selectedBankClient.last_name || ''} ${selectedBankClient.first_name || ''} ${selectedBankClient.patronymic || ''}`.trim();
                 page.drawText(borrowerName, { x: COORDS.borrowerName.x, y: COORDS.borrowerName.y, ...opt10 });
                 drawCentered(selectedBankClient.pass_series || '—', COORDS.passSeries.xStart, COORDS.passSeries.xEnd, COORDS.passSeries.y, opt10);
                 drawCentered(selectedBankClient.pass_number || '—', COORDS.passNumber.xStart, COORDS.passNumber.xEnd, COORDS.passNumber.y, opt10);
@@ -2371,7 +2395,8 @@
                 closeModal('bank-action-modal');
             } catch (e) {
                 console.error('Ошибка генерации кредита:', e);
-                alert('Ошибка: ' + e.message + '\n\nПроверьте, что credit_template.pdf лежит в корне.');
+                alert('Ошибка: ' + e.message + '\n\nПроверьте, что credit_template.pdf лежит в корне.\n\nВНИМАНИЕ: кредит уже записан в БД (деньги начислены). Если PDF не сгенерировался — откройте карточку клиента, найдите кредит и нажмите «Удалить», затем создайте заново.');
+                await loadBankData();
             } finally {
                 btn.disabled = false;
                 btn.textContent = 'Подтвердить';
@@ -2379,19 +2404,20 @@
         }
 
         async function payBankFine(fineId) {
-            const fine = bankFines.find(f => f.id === fineId);
-            if (!fine) return;
+            const fine = bankFines.find(f => String(f.id) === String(fineId));
+            if (!fine) return alert('Штраф не найден (возможно, устарел — обновите банк)');
+            if (fine.status !== 'unpaid') return alert('Штраф уже не активен');
+
             const bal = bankBalances[fine.user_id] || 0;
-            if (bal < fine.amount) return alert('У клиента недостаточно средств для оплаты!');
-            
-            await processBankTx(fine.user_id, -fine.amount, 'fine_payment', `Оплата штрафа №${fine.doc_number}`);
-            await supabaseClient.from('bank_fines').update({ status: 'paid' }).eq('id', fineId);
-            
+            if (bal < Number(fine.amount)) return alert('У клиента недостаточно средств для оплаты!');
+
+            await processBankTx(fine.user_id, -Number(fine.amount), 'fine_payment', `Оплата штрафа №${fine.doc_number}`);
+            await supabaseClient.from('bank_fines').update({ status: 'paid' }).eq('id', fine.id);
+
             await supabaseClient.from('documents')
                 .update({ status: 'paid' })
-                .eq('doc_number', fine.doc_number)
-                .eq('document_type', 'Постановление об адм. правонарушении');
-            
+                .eq('doc_number', fine.doc_number);
+
             await loadBankData();
         }
 
@@ -2403,24 +2429,90 @@
                 return;
             }
             document.getElementById('bank-modal-submit').style.display = 'block';
-            let html = `<p style="font-weight:bold; margin-bottom:15px; color:var(--primary);">${client.current_org} — ${client.current_position}</p>`;
+
+            let html = `<p style="font-weight:bold; margin-bottom:15px; color:var(--primary);">${hrEscape(client.current_org)} — ${hrEscape(client.current_position || '')}</p>`;
             let base = 0;
-            const org = client.current_org;
+            const orgRaw = client.current_org;
             const pos = client.current_position;
 
-            if (org === 'Горнодобывающая организация') { base = 300; html += `<p>Фикс: <b>300</b> 💵</p>`; }
-            else if (org === 'Курьерская служба') { base = 80; html += `<div class="form-group"><label>Заказы (1-9)</label><input type="number" id="bank-s-qty" value="1" min="1" max="9" oninput="calcBankSal(80,720)"></div>`; }
-            else if (org === 'Почтовое отделение №7') { base = 1000; html += `<p>Фикс: <b>1000</b> 💵</p>`; }
-            else if (org === 'Таксопарк') { base = 180; html += `<div class="form-group"><label>Клиентов (1-7)</label><input type="number" id="bank-s-qty" value="1" min="1" max="7" oninput="calcBankTaxi()"></div><div class="form-group"><label>Класс</label><select id="bank-s-class" onchange="calcBankTaxi()"><option value="0">Низкий</option><option value="300">Средний (+300)</option><option value="600">Высокий (+600)</option><option value="1200">Бизнес (+1200)</option></select></div><label><input type="checkbox" id="bank-t1" value="1.2" onchange="calcBankTaxi()"> Музыка (x1.2)</label><br><label><input type="checkbox" id="bank-t2" value="1.3" onchange="calcBankTaxi()"> Тонировка I (x1.3)</label><br><label><input type="checkbox" id="bank-t3" value="1.4" onchange="calcBankTaxi()"> Тонировка II (x1.4)</label>`; }
-            else if (org === 'Автобусная компания') { base = 1600; html += `<p>База: <b>1600</b></p><label><input type="checkbox" id="bank-t1" value="1.3" onchange="calcBankBus()"> VIP (x1.3)</label><br><label><input type="checkbox" id="bank-t2" value="1.4" onchange="calcBankBus()"> Шумоизоляция (x1.4)</label><br><label><input type="checkbox" id="bank-t3" value="1.5" onchange="calcBankBus()"> Климат (x1.5)</label>`; }
-            else if (org === 'Коммунальная служба') { base = 2700; html += `<p>Фикс: <b>2700</b> 💵</p>`; }
-            else if (org === 'Служба доставки') { base = 1400; html += `<p>База: <b>1400</b></p><label><input type="checkbox" id="bank-t1" value="1.2" onchange="calcBankDel()"> Багажник (x1.2)</label><br><label><input type="checkbox" id="bank-t2" value="1.5" onchange="calcBankDel()"> Пневмо (x1.5)</label>`; }
-            else if (org === 'Транспортная компания') { base = 0; html += `<div class="form-group"><label>Сумма контракта</label><input type="number" id="bank-s-qty" value="0" oninput="calcBankCont()"></div>`; }
-            else if (org === 'Единая служба спасения') { const rates = { 'Водитель': 1500, 'Пожарный': 1800, 'Спасатель': 2200, 'Инспектор': 2500, 'Фельдшер': 2800, 'Врач': 3200, 'Нарколог': 3600, 'Хирург': 4000 }; base = rates[pos] || 1500; html += `<p>По должности: <b>${base}</b> 💵</p>`; }
-            else if (org === 'Министерство внутренних дел по Соль-Илецкому г.о') { const rates = { 'Рядовой': 1500, 'Младший сержант': 1800, 'Сержант': 2100, 'Старшина': 2400, 'Прапорщик': 2700, 'Младший лейтенант': 3000, 'Лейтенант': 3300, 'Капитан': 3600, 'Майор': 3900, 'Подполковник': 4200 }; base = rates[pos] || 1500; html += `<p>По званию: <b>${base}</b> 💵</p>`; }
-            else if (org === 'Воинская часть №205') { const rates = { 'Рядовой': 500, 'Ефрейтор': 800, 'Мл. сержант': 1100, 'Сержант': 2000, 'Ст. сержант': 2300, 'Старшина': 2600, 'Прапорщик': 2900, 'Мл. лейтенант': 3200, 'Лейтенант': 3500 }; base = rates[pos] || 500; html += `<p>По званию: <b>${base}</b> 💵</p>`; }
-            
-            html += `<div style="margin-top:15px; font-size:20px;">Итого: <b id="bank-s-total" style="color:var(--success);">${base}</b> 💵</div><input type="hidden" id="bank-s-final" value="${base}">`;
+            const ORG_ALIASES = {
+                'ЕСС': 'ЕСС',
+                'Единая служба спасения': 'ЕСС',
+                'Единая Служба Спасения': 'ЕСС',
+                'МВД': 'МВД',
+                'Министерство внутренних дел по Соль-Илецкому г.о': 'МВД',
+                'Министерство Внутренних Дел': 'МВД',
+                'ВЧ': 'ВЧ',
+                'Воинская часть №205': 'ВЧ',
+                'Воинская часть': 'ВЧ'
+            };
+            const org = ORG_ALIASES[orgRaw] || orgRaw;
+
+            if (org === 'Горнодобывающая организация') {
+                base = 300;
+                html += `<p>Фикс: <b>300</b> 💵</p>`;
+            }
+            else if (org === 'Курьерская служба') {
+                base = 80;
+                html += `<div class="form-group"><label>Заказы (1-9)</label><input type="number" id="bank-s-qty" value="1" min="1" max="9" oninput="calcBankSal(80,720)"></div>`;
+            }
+            else if (org === 'Почтовое отделение №7') {
+                base = 1000;
+                html += `<p>Фикс: <b>1000</b> 💵</p>`;
+            }
+            else if (org === 'Таксопарк') {
+                base = 180;
+                html += `<div class="form-group"><label>Клиентов (1-7)</label><input type="number" id="bank-s-qty" value="1" min="1" max="7" oninput="calcBankTaxi()"></div>`;
+                html += `<div class="form-group"><label>Класс</label><select id="bank-s-class" onchange="calcBankTaxi()"><option value="0">Низкий</option><option value="300">Средний (+300)</option><option value="600">Высокий (+600)</option><option value="1200">Бизнес (+1200)</option></select></div>`;
+                html += `<label><input type="checkbox" id="bank-t1" value="1.2" onchange="calcBankTaxi()"> Музыка (x1.2)</label><br>`;
+                html += `<label><input type="checkbox" id="bank-t2" value="1.3" onchange="calcBankTaxi()"> Тонировка I (x1.3)</label><br>`;
+                html += `<label><input type="checkbox" id="bank-t3" value="1.4" onchange="calcBankTaxi()"> Тонировка II (x1.4)</label>`;
+            }
+            else if (org === 'Автобусная компания') {
+                base = 1600;
+                html += `<p>База: <b>1600</b></p>`;
+                html += `<label><input type="checkbox" id="bank-t1" value="1.3" onchange="calcBankBus()"> VIP (x1.3)</label><br>`;
+                html += `<label><input type="checkbox" id="bank-t2" value="1.4" onchange="calcBankBus()"> Шумоизоляция (x1.4)</label><br>`;
+                html += `<label><input type="checkbox" id="bank-t3" value="1.5" onchange="calcBankBus()"> Климат (x1.5)</label>`;
+            }
+            else if (org === 'Коммунальная служба') {
+                base = 2700;
+                html += `<p>Фикс: <b>2700</b> 💵</p>`;
+            }
+            else if (org === 'Служба доставки') {
+                base = 1400;
+                html += `<p>База: <b>1400</b></p>`;
+                html += `<label><input type="checkbox" id="bank-t1" value="1.2" onchange="calcBankDel()"> Багажник (x1.2)</label><br>`;
+                html += `<label><input type="checkbox" id="bank-t2" value="1.5" onchange="calcBankDel()"> Пневмо (x1.5)</label>`;
+            }
+            else if (org === 'Транспортная компания') {
+                base = 0;
+                html += `<div class="form-group"><label>Сумма контракта</label><input type="number" id="bank-s-qty" value="0" oninput="calcBankCont()"></div>`;
+            }
+            else if (org === 'ЕСС') {
+                const rates = { 'Водитель': 1500, 'Пожарный': 1800, 'Спасатель': 2200, 'Инспектор': 2500, 'Фельдшер': 2800, 'Врач': 3200, 'Нарколог': 3600, 'Хирург': 4000 };
+                base = rates[pos] || 1500;
+                html += `<p>По должности: <b>${base}</b> 💵</p>`;
+            }
+            else if (org === 'МВД') {
+                const rates = { 'Рядовой': 1500, 'Младший сержант': 1800, 'Сержант': 2100, 'Старшина': 2400, 'Прапорщик': 2700, 'Младший лейтенант': 3000, 'Лейтенант': 3300, 'Капитан': 3600, 'Майор': 3900, 'Подполковник': 4200 };
+                base = rates[pos] || 1500;
+                html += `<p>По званию: <b>${base}</b> 💵</p>`;
+            }
+            else if (org === 'ВЧ') {
+                const rates = { 'Рядовой': 500, 'Ефрейтор': 800, 'Мл. сержант': 1100, 'Сержант': 2000, 'Ст. сержант': 2300, 'Старшина': 2600, 'Прапорщик': 2900, 'Мл. лейтенант': 3200, 'Лейтенант': 3500 };
+                base = rates[pos] || 500;
+                html += `<p>По званию: <b>${base}</b> 💵</p>`;
+            }
+            else {
+                base = 0;
+                html += `<p style="color:#b91c1c;">Неизвестная организация: <b>${hrEscape(orgRaw)}</b>. Введите сумму вручную.</p>`;
+                html += `<div class="form-group"><label>Сумма ЗП (💵)</label><input type="number" id="bank-s-qty" value="0" oninput="calcBankCont()"></div>`;
+            }
+
+            html += `<div style="margin-top:15px; font-size:20px;">Итого: <b id="bank-s-total" style="color:var(--success);">${base}</b> 💵</div>`;
+            html += `<input type="hidden" id="bank-s-final" value="${base}">`;
+
             document.getElementById('bank-modal-body').innerHTML = html;
             document.getElementById('bank-modal-submit').onclick = () => doBankSalary();
         }
