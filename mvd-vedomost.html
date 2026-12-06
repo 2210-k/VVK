@@ -95,39 +95,14 @@
             transition: all 0.2s ease;
             text-decoration: none;
         }
-        .btn-primary {
-            background-color: var(--primary);
-            color: white;
-            box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
-        }
-        .btn-primary:hover {
-            background-color: var(--primary-hover);
-            transform: translateY(-1px);
-        }
-        .btn-danger {
-            background-color: var(--danger);
-            color: white;
-        }
-        .btn-danger:hover {
-            background-color: var(--danger-hover);
-        }
-        .btn-outline {
-            background-color: transparent;
-            color: #e2e8f0;
-            border: 1px solid rgba(255,255,255,0.2);
-        }
-        .btn-outline:hover {
-            background-color: rgba(255,255,255,0.1);
-            color: white;
-        }
-        .btn-secondary {
-            background-color: #f1f5f9;
-            color: var(--text-main);
-            border: 1px solid var(--border);
-        }
-        .btn-secondary:hover {
-            background-color: #e2e8f0;
-        }
+        .btn-primary { background-color: var(--primary); color: white; box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2); }
+        .btn-primary:hover { background-color: var(--primary-hover); transform: translateY(-1px); }
+        .btn-danger { background-color: var(--danger); color: white; }
+        .btn-danger:hover { background-color: var(--danger-hover); }
+        .btn-outline { background-color: transparent; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.2); }
+        .btn-outline:hover { background-color: rgba(255,255,255,0.1); color: white; }
+        .btn-secondary { background-color: #f1f5f9; color: var(--text-main); border: 1px solid var(--border); }
+        .btn-secondary:hover { background-color: #e2e8f0; }
         
         .btn-icon {
             width: 32px;
@@ -142,21 +117,11 @@
             justify-content: center;
             transition: all 0.2s;
         }
-        .btn-icon:hover {
-            background: #f1f5f9;
-            color: var(--text-main);
-        }
-        .btn-icon.danger:hover {
-            background: #fee2e2;
-            color: var(--danger);
-        }
+        .btn-icon:hover { background: #f1f5f9; color: var(--text-main); }
+        .btn-icon.danger:hover { background: #fee2e2; color: var(--danger); }
 
         /* ================= LAYOUT ================= */
-        .container {
-            max-width: 1400px;
-            margin: 0 auto;
-            padding: 0 30px;
-        }
+        .container { max-width: 1400px; margin: 0 auto; padding: 0 30px; }
 
         /* ================= STATS ================= */
         .stats-grid {
@@ -184,18 +149,8 @@
             justify-content: center;
             font-size: 20px;
         }
-        .stat-content h3 {
-            font-size: 24px;
-            font-weight: 800;
-            color: var(--text-main);
-            line-height: 1.2;
-        }
-        .stat-content p {
-            font-size: 13px;
-            color: var(--text-muted);
-            font-weight: 500;
-            margin-top: 2px;
-        }
+        .stat-content h3 { font-size: 24px; font-weight: 800; color: var(--text-main); line-height: 1.2; }
+        .stat-content p { font-size: 13px; color: var(--text-muted); font-weight: 500; margin-top: 2px; }
 
         /* ================= TABLE PANEL ================= */
         .panel {
@@ -214,17 +169,8 @@
             flex-wrap: wrap;
             gap: 15px;
         }
-        .panel-title {
-            font-size: 18px;
-            font-weight: 700;
-            color: var(--text-main);
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        .panel-title i {
-            color: var(--primary);
-        }
+        .panel-title { font-size: 18px; font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 10px; }
+        .panel-title i { color: var(--primary); }
 
         .filters-bar {
             padding: 15px 24px;
@@ -238,7 +184,7 @@
         
         .search-input {
             flex: 1;
-            min-width: 250px;
+            min-width: 220px;
             position: relative;
         }
         .search-input i {
@@ -258,9 +204,7 @@
             outline: none;
             transition: border 0.2s;
         }
-        .search-input input:focus {
-            border-color: var(--primary);
-        }
+        .search-input input:focus { border-color: var(--primary); }
 
         .select-filter {
             padding: 10px 14px;
@@ -275,13 +219,8 @@
         }
 
         /* ================= TABLE ================= */
-        .table-container {
-            overflow-x: auto;
-        }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-        }
+        .table-container { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; }
         th, td {
             padding: 16px 24px;
             text-align: left;
@@ -296,263 +235,140 @@
             font-size: 12px;
             text-transform: uppercase;
             letter-spacing: 0.5px;
-        }
-        tbody tr {
-            transition: background 0.2s;
             cursor: pointer;
+            user-select: none;
+            transition: background 0.2s;
         }
-        tbody tr:hover {
-            background: #f8fafc;
-        }
-        tbody tr:last-child td {
-            border-bottom: none;
-        }
+        th:hover { background: #f8fafc; }
+        th i { margin-left: 5px; font-size: 10px; opacity: 0.5; }
+        
+        tbody tr { transition: background 0.2s; cursor: pointer; }
+        tbody tr:hover { background: #f8fafc; }
+        tbody tr:last-child td { border-bottom: none; }
 
         .plate-badge {
-            background: #e0f2fe;
-            color: #0284c7;
-            padding: 4px 8px;
-            border-radius: 6px;
-            font-weight: 700;
-            font-size: 12px;
-            letter-spacing: 0.5px;
-            display: inline-block;
-            margin-top: 4px;
+            background: #e0f2fe; color: #0284c7; padding: 4px 8px; border-radius: 6px;
+            font-weight: 700; font-size: 12px; letter-spacing: 0.5px; display: inline-block; margin-top: 4px;
         }
         
         .status-badge {
-            padding: 4px 10px;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: 600;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
+            padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600;
+            display: inline-flex; align-items: center; gap: 6px;
         }
-        .status-badge::before {
-            content: '';
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-        }
-        .status-open {
-            background: #ecfdf5;
-            color: #059669;
-        }
+        .status-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; }
+        .status-open { background: #ecfdf5; color: #059669; }
         .status-open::before { background: #059669; }
-        .status-closed {
-            background: #fef2f2;
-            color: #dc2626;
-        }
+        .status-closed { background: #fef2f2; color: #dc2626; }
         .status-closed::before { background: #dc2626; }
+
+        /* ================= PAGINATION ================= */
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            gap: 10px;
+            border-top: 1px solid var(--border);
+            background: #f8fafc;
+        }
+        .page-btn {
+            padding: 8px 14px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: white;
+            color: var(--text-main);
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .page-btn:hover:not(:disabled) { background: #f1f5f9; border-color: var(--primary); color: var(--primary); }
+        .page-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .page-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+        .page-info { font-size: 13px; color: var(--text-muted); margin: 0 15px; }
 
         /* ================= MODALS ================= */
         .modal {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(15, 23, 42, 0.6);
-            z-index: 1000;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-            backdrop-filter: blur(4px);
+            display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6);
+            z-index: 1000; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(4px);
         }
-        .modal.active {
-            display: flex;
-        }
+        .modal.active { display: flex; }
         .modal-content {
-            background: var(--surface);
-            border-radius: var(--radius-lg);
-            width: 100%;
-            max-width: 800px;
-            max-height: 90vh;
-            overflow-y: auto;
-            box-shadow: var(--shadow-lg);
-            display: flex;
-            flex-direction: column;
+            background: var(--surface); border-radius: var(--radius-lg); width: 100%; max-width: 800px;
+            max-height: 90vh; overflow-y: auto; box-shadow: var(--shadow-lg); display: flex; flex-direction: column;
             animation: modalIn 0.2s ease;
         }
-        @keyframes modalIn {
-            from { opacity: 0; transform: translateY(10px) scale(0.98); }
-            to { opacity: 1; transform: translateY(0) scale(1); }
-        }
+        @keyframes modalIn { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
         
         .modal-header {
-            padding: 20px 24px;
-            border-bottom: 1px solid var(--border);
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            position: sticky;
-            top: 0;
-            background: var(--surface);
-            z-index: 10;
+            padding: 20px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between;
+            align-items: center; position: sticky; top: 0; background: var(--surface); z-index: 10;
             border-radius: var(--radius-lg) var(--radius-lg) 0 0;
         }
-        .modal-header h2 {
-            font-size: 20px;
-            font-weight: 700;
-            color: var(--text-main);
-        }
-        .modal-close {
-            background: none;
-            border: none;
-            color: var(--text-muted);
-            font-size: 24px;
-            cursor: pointer;
-            transition: color 0.2s;
-        }
-        .modal-close:hover {
-            color: var(--text-main);
-        }
-        .modal-body {
-            padding: 24px;
-        }
+        .modal-header h2 { font-size: 20px; font-weight: 700; color: var(--text-main); }
+        .modal-close { background: none; border: none; color: var(--text-muted); font-size: 24px; cursor: pointer; transition: color 0.2s; }
+        .modal-close:hover { color: var(--text-main); }
+        .modal-body { padding: 24px; }
 
         /* ================= FORMS ================= */
-        .form-group {
-            margin-bottom: 20px;
-        }
-        .form-group label {
-            display: block;
-            font-size: 13px;
-            font-weight: 600;
-            color: var(--text-main);
-            margin-bottom: 8px;
-        }
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; font-size: 13px; font-weight: 600; color: var(--text-main); margin-bottom: 8px; }
         .form-control {
-            width: 100%;
-            padding: 12px 16px;
-            border: 1px solid var(--border);
-            border-radius: var(--radius-sm);
-            font-family: inherit;
-            font-size: 14px;
-            color: var(--text-main);
-            outline: none;
-            transition: all 0.2s;
-            background: #f8fafc;
+            width: 100%; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+            font-family: inherit; font-size: 14px; color: var(--text-main); outline: none; transition: all 0.2s; background: #f8fafc;
         }
-        .form-control:focus {
-            border-color: var(--primary);
-            background: white;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-        }
-        .form-control[readonly] {
-            background: #f1f5f9;
-            cursor: not-allowed;
-            color: var(--text-muted);
-        }
-        .form-row {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 20px;
-        }
+        .form-control:focus { border-color: var(--primary); background: white; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
+        .form-control[readonly] { background: #f1f5f9; cursor: not-allowed; color: var(--text-muted); }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 
         /* ================= DETAILS ================= */
-        .details-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 20px;
-            margin-bottom: 24px;
-        }
-        .info-box {
-            background: #f8fafc;
-            border: 1px solid var(--border);
-            border-radius: var(--radius-md);
-            padding: 20px;
-        }
+        .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+        .info-box { background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 20px; }
         .info-box h4 {
-            font-size: 13px;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 15px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            border-bottom: 1px solid var(--border);
-            padding-bottom: 10px;
+            font-size: 13px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;
+            margin-bottom: 15px; display: flex; align-items: center; gap: 8px;
+            border-bottom: 1px solid var(--border); padding-bottom: 10px;
         }
-        .info-row {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 10px;
-            font-size: 14px;
-        }
+        .info-row { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 14px; }
         .info-row:last-child { margin-bottom: 0; }
         .info-label { color: var(--text-muted); }
         .info-value { font-weight: 600; color: var(--text-main); text-align: right; }
 
         .action-item {
-            border: 1px solid var(--border);
-            border-radius: var(--radius-md);
-            padding: 16px 20px;
-            margin-bottom: 12px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            cursor: pointer;
-            transition: all 0.2s;
-            background: var(--surface);
+            border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px 20px; margin-bottom: 12px;
+            display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+            transition: all 0.2s; background: var(--surface);
         }
-        .action-item:hover {
-            border-color: var(--primary);
-            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.05);
-        }
-        .action-item-info h4 {
-            font-size: 15px;
-            font-weight: 700;
-            color: var(--text-main);
-            margin-bottom: 4px;
-        }
-        .action-item-info p {
-            font-size: 13px;
-            color: var(--text-muted);
-        }
+        .action-item:hover { border-color: var(--primary); box-shadow: 0 2px 8px rgba(37, 99, 235, 0.05); }
+        .action-item-info h4 { font-size: 15px; font-weight: 700; color: var(--text-main); margin-bottom: 4px; }
+        .action-item-info p { font-size: 13px; color: var(--text-muted); }
 
-        #pdf-viewer-modal .modal-content {
-            max-width: 95%;
-            width: 95%;
-            height: 95vh;
-        }
+        #pdf-viewer-modal .modal-content { max-width: 95%; width: 95%; height: 95vh; }
         #pdf-container {
-            flex: 1;
-            overflow-y: auto;
-            background: #1e293b;
-            padding: 20px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 15px;
-            border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+            flex: 1; overflow-y: auto; background: #1e293b; padding: 20px; display: flex;
+            flex-direction: column; align-items: center; gap: 15px; border-radius: 0 0 var(--radius-lg) var(--radius-lg);
         }
-        #pdf-container canvas {
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-            border-radius: 4px;
-        }
+        #pdf-container canvas { box-shadow: 0 4px 12px rgba(0,0,0,0.3); border-radius: 4px; }
 
+        /* ================= TOAST & LOADER ================= */
         .toast {
-            position: fixed;
-            bottom: 30px;
-            right: 30px;
-            padding: 14px 24px;
-            border-radius: var(--radius-sm);
-            background: #0f172a;
-            color: white;
-            font-weight: 500;
-            font-size: 14px;
-            box-shadow: var(--shadow-lg);
-            transform: translateY(100px);
-            opacity: 0;
-            transition: all 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55);
-            z-index: 2000;
-            display: flex;
-            align-items: center;
-            gap: 10px;
+            position: fixed; bottom: 30px; right: 30px; padding: 14px 24px; border-radius: var(--radius-sm);
+            background: #0f172a; color: white; font-weight: 500; font-size: 14px; box-shadow: var(--shadow-lg);
+            transform: translateY(100px); opacity: 0; transition: all 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            z-index: 2000; display: flex; align-items: center; gap: 10px;
         }
         .toast.show { transform: translateY(0); opacity: 1; }
         .toast.error { background: var(--danger); }
+
+        .loader-overlay {
+            display: none; position: absolute; inset: 0; background: rgba(255,255,255,0.7); z-index: 10;
+            align-items: center; justify-content: center; backdrop-filter: blur(2px);
+        }
+        .loader-overlay.active { display: flex; }
+        .spinner {
+            width: 40px; height: 40px; border: 4px solid var(--border); border-top-color: var(--primary);
+            border-radius: 50%; animation: spin 1s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
     </style>
 </head>
 <body>
@@ -581,40 +397,36 @@
         <div class="stats-grid">
             <div class="stat-card">
                 <div class="stat-icon" style="background:#eff6ff; color:#3b82f6;"><i class="fa-solid fa-car"></i></div>
-                <div class="stat-content">
-                    <h3 id="stat-stops">0</h3>
-                    <p>Всего остановок</p>
-                </div>
+                <div class="stat-content"><h3 id="stat-stops">0</h3><p>Всего остановок</p></div>
             </div>
             <div class="stat-card">
                 <div class="stat-icon" style="background:#fef2f2; color:#ef4444;"><i class="fa-solid fa-gavel"></i></div>
-                <div class="stat-content">
-                    <h3 id="stat-actions">0</h3>
-                    <p>Процессуальных действий</p>
-                </div>
+                <div class="stat-content"><h3 id="stat-actions">0</h3><p>Процессуальных действий</p></div>
             </div>
             <div class="stat-card">
                 <div class="stat-icon" style="background:#ecfdf5; color:#10b981;"><i class="fa-solid fa-ruble-sign"></i></div>
-                <div class="stat-content">
-                    <h3 id="stat-fines">0</h3>
-                    <p>Выписано штрафов</p>
-                </div>
+                <div class="stat-content"><h3 id="stat-fines">0</h3><p>Выписано штрафов</p></div>
             </div>
         </div>
 
         <!-- MAIN TABLE -->
-        <div class="panel">
+        <div class="panel" style="position:relative;">
+            <div class="loader-overlay" id="loader">
+                <div class="spinner"></div>
+            </div>
             <div class="panel-header">
-                <div class="panel-title">
-                    <i class="fa-solid fa-list-ul"></i> Журнал остановок
+                <div class="panel-title"><i class="fa-solid fa-list-ul"></i> Журнал остановок</div>
+                <div style="display:flex; gap:10px;">
+                    <button class="btn btn-secondary" onclick="refreshData()"><i class="fa-solid fa-rotate" id="refresh-icon"></i> Обновить</button>
+                    <button class="btn btn-secondary" onclick="exportCSV()"><i class="fa-solid fa-file-csv"></i> Экспорт</button>
                 </div>
             </div>
             <div class="filters-bar">
                 <div class="search-input">
                     <i class="fa-solid fa-magnifying-glass"></i>
-                    <input type="text" id="search-input" placeholder="Поиск по ФИО, номеру, госномеру..." oninput="renderStops()">
+                    <input type="text" id="search-input" placeholder="Поиск по ФИО, номеру, госномеру..." oninput="onSearch()">
                 </div>
-                <select class="select-filter" id="filter-reason" onchange="renderStops()">
+                <select class="select-filter" id="filter-reason" onchange="onSearch()">
                     <option value="">Все причины</option>
                     <option value="0.1">0.1 — Проверка документов</option>
                     <option value="0.2">0.2 — Нарушение ПДД</option>
@@ -626,27 +438,31 @@
                     <option value="0.8">0.8 — В розыске</option>
                     <option value="0.9">0.9 — Иная</option>
                 </select>
-                <button class="btn btn-secondary" onclick="document.getElementById('search-input').value=''; document.getElementById('filter-reason').value=''; renderStops();">
-                    <i class="fa-solid fa-rotate-left"></i> Сбросить
-                </button>
+                <select class="select-filter" id="filter-status" onchange="onSearch()">
+                    <option value="">Все статусы</option>
+                    <option value="open">Открытые</option>
+                    <option value="closed">Закрытые</option>
+                </select>
+                <button class="btn btn-secondary" onclick="resetFilters()"><i class="fa-solid fa-xmark"></i> Сбросить</button>
             </div>
             <div class="table-container">
                 <table>
                     <thead>
                         <tr>
-                            <th>Дата / Номер</th>
-                            <th>Причина</th>
-                            <th>Транспорт</th>
-                            <th>Водитель</th>
+                            <th onclick="sortData('created_at')">Дата / Номер <i class="fa-solid fa-sort" id="sort-created_at"></i></th>
+                            <th onclick="sortData('reason_code')">Причина <i class="fa-solid fa-sort" id="sort-reason_code"></i></th>
+                            <th onclick="sortData('vehicle_model')">Транспорт <i class="fa-solid fa-sort" id="sort-vehicle_model"></i></th>
+                            <th onclick="sortData('driver')">Водитель <i class="fa-solid fa-sort" id="sort-driver"></i></th>
                             <th>Действия</th>
                             <th>Примечание</th>
-                            <th>Статус</th>
+                            <th onclick="sortData('status')">Статус <i class="fa-solid fa-sort" id="sort-status"></i></th>
                             <th></th>
                         </tr>
                     </thead>
                     <tbody id="stops-table-body"></tbody>
                 </table>
             </div>
+            <div class="pagination" id="pagination"></div>
         </div>
     </div>
 
@@ -706,18 +522,10 @@
                         <textarea class="form-control" id="stop-note" rows="2" placeholder="Введите примечание..."></textarea>
                     </div>
                     <div class="form-row">
-                        <div class="form-group">
-                            <label>Реальная дата</label>
-                            <input type="date" class="form-control" id="stop-date" required>
-                        </div>
-                        <div class="form-group">
-                            <label>Игровой день</label>
-                            <input type="number" class="form-control" id="stop-game-day" required>
-                        </div>
+                        <div class="form-group"><label>Реальная дата</label><input type="date" class="form-control" id="stop-date" required></div>
+                        <div class="form-group"><label>Игровой день</label><input type="number" class="form-control" id="stop-game-day" required></div>
                     </div>
-                    <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center; padding:14px;">
-                        Зафиксировать остановку
-                    </button>
+                    <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center; padding:14px;">Зафиксировать остановку</button>
                 </form>
             </div>
         </div>
@@ -775,6 +583,12 @@
     let currentStopId = null;
     let globalCurrentDay = 1;
 
+    // Пагинация и сортировка
+    let currentPage = 1;
+    const itemsPerPage = 10;
+    let sortField = 'created_at';
+    let sortOrder = 'desc';
+
     function showToast(msg, isError = false) { 
         const t = document.getElementById('toast'); 
         const txt = document.getElementById('toast-text');
@@ -797,22 +611,20 @@
     function closeModal(id) { document.getElementById(id).classList.remove('active'); }
 
     async function init() {
-        // Получаем текущий игровой день
+        showLoader(true);
         const { data: settings } = await supabaseClient.from('app_settings').select('current_day').eq('id', 1).maybeSingle();
         if (settings) globalCurrentDay = settings.current_day;
 
-        // Граждане
         const { data: citizens } = await supabaseClient.from('profiles').select('*').eq('role', 'patient').order('last_name');
         allCitizens = citizens || [];
         const sel = document.getElementById('stop-patient');
         allCitizens.forEach(c => sel.add(new Option(`${c.last_name} ${c.first_name} ${c.patronymic || ''}`.trim(), c.id)));
 
-        // ТС
         const { data: vehicles } = await supabaseClient.from('documents').select('*, profiles(last_name)').in('document_type', ['Договор аренды ТС', 'Паспорт ТС']).eq('status', 'active');
         allVehicles = vehicles || [];
 
         await loadStops();
-        window.addEventListener('focus', () => loadStops());
+        showLoader(false);
     }
 
     async function loadStops() {
@@ -826,26 +638,105 @@
         updateStats();
     }
 
+    function showLoader(show) {
+        const l = document.getElementById('loader');
+        if (show) l.classList.add('active');
+        else l.classList.remove('active');
+    }
+
+    async function refreshData() {
+        const icon = document.getElementById('refresh-icon');
+        icon.classList.add('fa-spin');
+        showLoader(true);
+        await loadStops();
+        showLoader(false);
+        setTimeout(() => icon.classList.remove('fa-spin'), 500);
+        showToast('Данные обновлены');
+    }
+
+    function sortData(field) {
+        if (sortField === field) {
+            sortOrder = sortOrder === 'asc' ? 'desc' : 'asc';
+        } else {
+            sortField = field;
+            sortOrder = 'desc';
+        }
+        
+        // Обновляем иконки
+        ['created_at', 'reason_code', 'vehicle_model', 'driver', 'status'].forEach(f => {
+            const icon = document.getElementById(`sort-${f}`);
+            if (icon) icon.className = 'fa-solid fa-sort';
+        });
+        const activeIcon = document.getElementById(`sort-${field}`);
+        if (activeIcon) {
+            activeIcon.className = sortOrder === 'asc' ? 'fa-solid fa-sort-up' : 'fa-solid fa-sort-down';
+        }
+
+        renderStops();
+    }
+
+    function onSearch() {
+        currentPage = 1; // Сбрасываем страницу при поиске
+        renderStops();
+    }
+
+    function resetFilters() {
+        document.getElementById('search-input').value = '';
+        document.getElementById('filter-reason').value = '';
+        document.getElementById('filter-status').value = '';
+        onSearch();
+    }
+
     function renderStops() {
         const tbody = document.getElementById('stops-table-body');
         const searchQuery = document.getElementById('search-input').value.toLowerCase();
         const reasonFilter = document.getElementById('filter-reason').value;
+        const statusFilter = document.getElementById('filter-status').value;
         
         let filtered = allStops.filter(s => {
             const p = s.profiles || {};
             const fio = `${p.last_name || ''} ${p.first_name || ''}`.toLowerCase();
             const matchSearch = fio.includes(searchQuery) || s.vehicle_plate.toLowerCase().includes(searchQuery) || s.doc_number.toLowerCase().includes(searchQuery);
             const matchReason = reasonFilter ? s.reason_code === reasonFilter : true;
-            return matchSearch && matchReason;
+            const matchStatus = statusFilter ? s.status === statusFilter : true;
+            return matchSearch && matchReason && matchStatus;
         });
+
+        // Сортировка
+        filtered.sort((a, b) => {
+            let valA, valB;
+            if (sortField === 'driver') {
+                const pA = a.profiles || {};
+                const pB = b.profiles || {};
+                valA = `${pA.last_name || ''} ${pA.first_name || ''}`.toLowerCase();
+                valB = `${pB.last_name || ''} ${pB.first_name || ''}`.toLowerCase();
+            } else if (sortField === 'created_at') {
+                valA = new Date(a.created_at).getTime();
+                valB = new Date(b.created_at).getTime();
+            } else {
+                valA = a[sortField] || '';
+                valB = b[sortField] || '';
+            }
+
+            if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
+            if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
+            return 0;
+        });
+
+        // Пагинация
+        const totalPages = Math.ceil(filtered.length / itemsPerPage);
+        if (currentPage > totalPages) currentPage = totalPages || 1;
+        const startIdx = (currentPage - 1) * itemsPerPage;
+        const paginated = filtered.slice(startIdx, startIdx + itemsPerPage);
 
         tbody.innerHTML = '';
         if (!filtered.length) { 
-            tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:40px; color:var(--text-muted);">Нет записей</td></tr>'; 
+            tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:40px; color:var(--text-muted);">Нет записей по выбранным фильтрам</td></tr>'; 
+            renderPagination(0);
             return; 
         }
 
-        filtered.forEach(s => {
+        paginated.forEach(s => {
             const p = s.profiles || {};
             const fio = `${p.last_name || ''} ${p.first_name || ''}`.trim();
             const stopDocs = allDocs.filter(d => d.stop_id === s.id);
@@ -854,7 +745,12 @@
             tbody.innerHTML += `
                 <tr onclick="openStopDetails(${s.id})">
                     <td>
-                        <div style="font-weight:600; color:var(--primary);">${s.doc_number}</div>
+                        <div style="font-weight:600; color:var(--primary); display:flex; align-items:center; gap:6px;">
+                            ${s.doc_number}
+                            <button class="btn-icon" style="width:20px; height:20px; font-size:12px;" onclick="event.stopPropagation(); copyText('${s.doc_number}')" title="Копировать номер">
+                                <i class="fa-regular fa-copy"></i>
+                            </button>
+                        </div>
                         <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${new Date(s.created_at).toLocaleDateString()}</div>
                     </td>
                     <td style="font-weight:500;">${s.reason_code}</td>
@@ -877,6 +773,41 @@
                     </td>
                 </tr>`;
         });
+
+        renderPagination(totalPages);
+    }
+
+    function renderPagination(totalPages) {
+        const container = document.getElementById('pagination');
+        if (totalPages <= 1) { container.innerHTML = ''; return; }
+
+        let html = `<button class="page-btn" onclick="changePage(${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''}><i class="fa-solid fa-chevron-left"></i></button>`;
+        
+        for (let i = 1; i <= totalPages; i++) {
+            if (totalPages > 7) {
+                if (i !== 1 && i !== totalPages && Math.abs(i - currentPage) > 1) {
+                    if (i === 2 || i === totalPages - 1) html += `<span class="page-info">...</span>`;
+                    continue;
+                }
+            }
+            html += `<button class="page-btn ${i === currentPage ? 'active' : ''}" onclick="changePage(${i})">${i}</button>`;
+        }
+
+        html += `<button class="page-btn" onclick="changePage(${currentPage + 1})" ${currentPage === totalPages ? 'disabled' : ''}><i class="fa-solid fa-chevron-right"></i></button>`;
+        html += `<span class="page-info">из ${totalPages} стр.</span>`;
+        container.innerHTML = html;
+    }
+
+    function changePage(page) {
+        if (page < 1 || page > Math.ceil(allStops.length / itemsPerPage)) return;
+        currentPage = page;
+        renderStops();
+    }
+
+    function copyText(text) {
+        navigator.clipboard.writeText(text).then(() => {
+            showToast(`Номер ${text} скопирован`);
+        });
     }
 
     function updateStats() {
@@ -885,6 +816,29 @@
         allDocs.forEach(d => { if (d.document_type.includes('Постановление')) f++; });
         document.getElementById('stat-actions').textContent = allDocs.filter(d => d.document_type !== 'Протокол об остановке ТС').length;
         document.getElementById('stat-fines').textContent = f;
+    }
+
+    // --- ЭКСПОРТ В CSV ---
+    function exportCSV() {
+        if (!allStops.length) return showToast('Нет данных для экспорта', true);
+        
+        let csvContent = "data:text/csv;charset=utf-8,\uFEFF";
+        csvContent += "Номер;Дата;Водитель;ТС;Госномер;Причина;Статус;Примечание\n";
+        
+        allStops.forEach(s => {
+            const p = s.profiles || {};
+            const fio = `${p.last_name || ''} ${p.first_name || ''}`.trim();
+            csvContent += `${s.doc_number};${new Date(s.created_at).toLocaleDateString()};${fio};${s.vehicle_model};${s.vehicle_plate};${s.reason_code};${s.status === 'open' ? 'Открыта' : 'Закрыта'};${(s.note || '').replace(/;/g, ',')}\n`;
+        });
+        
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", `mvd_stops_${new Date().toISOString().split('T')[0]}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showToast('Данные выгружены в CSV');
     }
 
     // --- СОЗДАНИЕ И УДАЛЕНИЕ ---
@@ -915,6 +869,9 @@
 
     document.getElementById('create-stop-form').addEventListener('submit', async (e) => {
         e.preventDefault();
+        const btn = e.target.querySelector('button[type="submit"]');
+        btn.disabled = true; btn.textContent = 'Создание...';
+
         const v = allVehicles.find(x => x.id == document.getElementById('stop-vehicle-doc').value);
         const payload = {
             doc_number: `0154${String(Math.floor(Math.random() * 999)).padStart(3, '0')}`,
@@ -933,6 +890,8 @@
             actual_address: 'Не имеет'
         };
         const { error } = await supabaseClient.from('mvd_stops').insert(payload);
+        btn.disabled = false; btn.textContent = 'Зафиксировать остановку';
+        
         if (error) return showToast(error.message, true);
         closeModal('create-stop-modal');
         showToast('Остановка создана');
@@ -942,7 +901,10 @@
     async function deleteStop(id) {
         if (!confirm('Вы уверены, что хотите удалить эту остановку и ВСЕ связанные с ней документы? Это действие необратимо.')) return;
         
+        showLoader(true);
         const { error } = await supabaseClient.from('mvd_stops').delete().eq('id', id);
+        showLoader(false);
+        
         if (error) {
             showToast('Ошибка удаления: ' + error.message, true);
         } else {
@@ -960,7 +922,7 @@
         
         showToast('Примечание обновлено');
         await loadStops();
-        openStopDetails(id); // Обновляем карточку
+        openStopDetails(id);
     }
 
     // --- КАРТОЧКА ОСТАНОВКИ ---
@@ -1096,7 +1058,7 @@
         closeModal('action-detail-modal');
         openModal('pdf-viewer-modal');
         const c = document.getElementById('pdf-container');
-        c.innerHTML = '<p style="color:white; font-size:14px;">Загрузка документа...</p>';
+        c.innerHTML = '<div class="spinner" style="border-top-color:white; margin-top:20px;"></div>';
         try {
             const pdf = await pdfjsLib.getDocument(url).promise;
             c.innerHTML = '';
