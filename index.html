@@ -888,37 +888,42 @@
             const { data: doc } = await supabaseClient.from('documents').select('*').eq('id', docId).maybeSingle();
             if (!doc) return;
 
-            // Постановление → удаляем штраф
             if (doc.document_type === 'Постановление об адм. правонарушении') {
-                await supabaseClient.from('bank_fines').delete().eq('doc_number', doc.doc_number);
+                if (mode === 'revoke') {
+                    await supabaseClient.from('bank_fines').update({ status: 'cancelled' }).eq('doc_number', doc.doc_number);
+                } else if (mode === 'delete') {
+                    await supabaseClient.from('bank_fines').delete().eq('doc_number', doc.doc_number);
+                }
             }
-            // Кредит → списываем выданные деньги + удаляем запись кредита
+            
             if (doc.document_type === 'Договор кредита') {
-                const { data: credit } = await supabaseClient.from('bank_credits')
-                    .select('*').eq('doc_number', doc.doc_number).maybeSingle();
+                const { data: credit } = await supabaseClient.from('bank_credits').select('*').eq('doc_number', doc.doc_number).maybeSingle();
                 if (credit) {
-                    const { data: acc } = await supabaseClient.from('bank_accounts')
-                        .select('balance').eq('user_id', credit.user_id).maybeSingle();
-                    const currentBal = acc ? Number(acc.balance) : 0;
-                    const amountIssued = Number(credit.amount);
-                    await supabaseClient.from('bank_accounts').upsert({
-                        user_id: credit.user_id,
-                        balance: currentBal - amountIssued
-                    });
-                    await supabaseClient.from('bank_transactions').insert({
-                        user_id: credit.user_id,
-                        amount: -amountIssued,
-                        type: 'credit_cancel',
-                        description: `Аннулирование кредита №${credit.doc_number} — возврат выданной суммы`,
-                        game_day: globalCurrentDay
-                    });
-                    await supabaseClient.from('bank_credits').delete().eq('id', credit.id);
+                    if (mode === 'revoke') {
+                        // Возвращаем деньги
+                        const { data: acc } = await supabaseClient.from('bank_accounts').select('balance').eq('user_id', credit.user_id).maybeSingle();
+                        const currentBal = acc ? Number(acc.balance) : 0;
+                        const amountIssued = Number(credit.amount);
+                        await supabaseClient.from('bank_accounts').upsert({ user_id: credit.user_id, balance: currentBal - amountIssued });
+                        await supabaseClient.from('bank_transactions').insert({ user_id: credit.user_id, amount: -amountIssued, type: 'credit_cancel', description: `Аннулирование кредита №${credit.doc_number}`, game_day: globalCurrentDay });
+                        
+                        await supabaseClient.from('bank_credits').update({ status: 'cancelled' }).eq('id', credit.id);
+                    } else if (mode === 'delete') {
+                        // Возвращаем деньги
+                        const { data: acc } = await supabaseClient.from('bank_accounts').select('balance').eq('user_id', credit.user_id).maybeSingle();
+                        const currentBal = acc ? Number(acc.balance) : 0;
+                        const amountIssued = Number(credit.amount);
+                        await supabaseClient.from('bank_accounts').upsert({ user_id: credit.user_id, balance: currentBal - amountIssued });
+                        await supabaseClient.from('bank_transactions').insert({ user_id: credit.user_id, amount: -amountIssued, type: 'credit_cancel', description: `Удаление кредита №${credit.doc_number}`, game_day: globalCurrentDay });
+                        
+                        await supabaseClient.from('bank_credits').delete().eq('id', credit.id);
+                    }
                 }
             }
         }
 
         async function revokeDoc(docId) {
-            if (!confirm("Аннулировать документ?\n\nСвязанный штраф/кредит будет УДАЛЁН из банка.\nПри аннулировании кредита выданная сумма спишется с баланса.")) return;
+            if (!confirm("Аннулировать документ?\n\nСвязанный штраф/кредит будет ОТМЕНЁН в банке.\nПри аннулировании кредита выданная сумма спишется с баланса.")) return;
             
             await cleanupRelatedForDocument(docId, 'revoke');
             const { error } = await supabaseClient.from('documents').update({ status: 'revoked' }).eq('id', docId);
@@ -1891,9 +1896,19 @@
                 div.className = `bank-client-item ${selectedBankClient?.id === c.id ? 'active' : ''}`;
                 const bal = bankBalances[c.id] || 0;
                 
+                // Подсчет сумм штрафов и кредитов
+                const userFines = bankFines.filter(f => f.user_id === c.id && f.status === 'unpaid');
+                const totalFines = userFines.reduce((sum, f) => sum + Number(f.amount), 0);
+                const userCredits = bankCredits.filter(cr => cr.user_id === c.id && cr.status === 'active');
+                const totalCredits = userCredits.reduce((sum, cr) => sum + Number(cr.remaining_amount), 0);
+
                 div.innerHTML = `
                     <h4>${c.last_name} ${c.first_name}</h4>
-                    <p>Баланс: <b style="color:${bal < 0 ? 'var(--danger)' : 'var(--success)'}">${bal.toLocaleString()} 💵</b></p>
+                    <p style="margin-bottom: 3px;">Баланс: <b style="color:${bal < 0 ? 'var(--danger)' : 'var(--success)'}">${bal.toLocaleString()} 💵</b></p>
+                    <p style="font-size:11px; color:#64748b; margin:0;">
+                        Штрафы: <b style="color:var(--danger);">${totalFines.toLocaleString()} 💵</b> 
+                        | Кредиты: <b style="color:var(--warning);">${totalCredits.toLocaleString()} 💵</b>
+                    </p>
                 `;
                 div.onclick = () => {
                     selectedBankClient = c;
@@ -1942,7 +1957,7 @@
             } else {
                 html += `<table class="table-mini"><thead><tr><th>Номер</th><th>Причина</th><th>Сумма</th><th>Статус</th><th>Действия</th></tr></thead><tbody>`;
                 fines.forEach(f => {
-                    const badge = f.status === 'paid' ? '<span class="badge badge-paid">Оплачен</span>' : (f.status === 'cancelled' ? '<span class="badge badge-cancelled">Отменен</span>' : '<span class="badge badge-unpaid">Не оплачен</span>');
+                    const badge = f.status === 'paid' ? '<span class="badge badge-paid">Оплачен</span>' : (f.status === 'cancelled' ? '<span class="badge badge-cancelled">Аннулирован</span>' : '<span class="badge badge-unpaid">Не оплачен</span>');
                     const payBtn = f.status === 'unpaid' ? `<button class="btn-action bg-green" style="padding:5px 8px; font-size:11px;" onclick="payBankFine('${f.id}')">Оплатить</button>` : '';
                     html += `<tr>
                         <td><b>${f.doc_number}</b></td>
@@ -1966,7 +1981,7 @@
             } else {
                 html += `<table class="table-mini"><thead><tr><th>Договор</th><th>Сумма / Остаток</th><th>До дня</th><th>Статус</th><th>Действия</th></tr></thead><tbody>`;
                 credits.forEach(c => {
-                    const badge = c.status === 'paid' ? '<span class="badge badge-paid">Погашен</span>' : (c.status === 'cancelled' ? '<span class="badge badge-cancelled">Отменен</span>' : '<span class="badge badge-active">Активен</span>');
+                    const badge = c.status === 'paid' ? '<span class="badge badge-paid">Погашен</span>' : (c.status === 'cancelled' ? '<span class="badge badge-cancelled">Аннулирован</span>' : '<span class="badge badge-active">Активен</span>');
                     html += `<tr>
                         <td><b>${c.doc_number}</b></td>
                         <td>${c.amount} / <b>${c.remaining_amount}</b> 💵</td>
@@ -2240,7 +2255,6 @@
             btn.textContent = 'Создание...';
 
             try {
-                // 1) Создаём кредит
                 const { data: creditData, error: creditErr } = await supabaseClient.from('bank_credits').insert({
                     user_id: selectedBankClient.id,
                     doc_number: docNum,
@@ -2255,7 +2269,6 @@
 
                 if (creditErr) throw new Error('Ошибка создания кредита: ' + creditErr.message);
 
-                // 2) Начисляем деньги + транзакция
                 const newBal = (bankBalances[selectedBankClient.id] || 0) + amt;
                 await supabaseClient.from('bank_accounts').upsert({ user_id: selectedBankClient.id, balance: newBal });
                 await supabaseClient.from('bank_transactions').insert({
@@ -2266,7 +2279,6 @@
                     game_day: globalCurrentDay
                 });
 
-                // 3) Генерируем PDF
                 const COORDS = {
                     date: { 
                         day:   { xStart: 49, xEnd: 63, y: 667 }, 
@@ -2341,7 +2353,6 @@
                 const blob = new Blob([finalPdf], { type: 'application/pdf' });
                 const fileName = `${Date.now()}_CREDIT_${docNum}.pdf`;
 
-                // 4) Сохраняем в Storage + документ
                 const { error: upErr } = await supabaseClient.storage.from('documents').upload(fileName, blob, { contentType: 'application/pdf' });
                 if (upErr) throw new Error('Ошибка загрузки PDF: ' + upErr.message);
 
