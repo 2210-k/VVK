@@ -126,13 +126,15 @@
         .action-item-info h4 { font-size: 15px; font-weight: 700; color: var(--text-main); margin-bottom: 4px; }
         .action-item-info p { font-size: 13px; color: var(--text-muted); }
 
-        /* ACTION MODAL SIDEBAR */
+        /* MODAL LAYOUT & SIDEBAR */
         .action-modal-layout { display: grid; grid-template-columns: 1fr 320px; gap: 24px; }
-        @media (max-width: 768px) { .action-modal-layout { grid-template-columns: 1fr; } }
-        .sidebar-docs { background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px; height: 100%; max-height: 500px; overflow-y: auto; }
+        @media (max-width: 850px) { .action-modal-layout { grid-template-columns: 1fr; } }
+        
+        .sidebar-docs { background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px; height: fit-content; max-height: 80vh; overflow-y: auto; position: sticky; top: 20px; }
         .sidebar-docs h4 { font-size: 13px; color: var(--text-muted); text-transform: uppercase; margin-bottom: 15px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
-        .sidebar-doc-item { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: white; margin-bottom: 10px; font-size: 12px; }
-        .sidebar-doc-item b { display: block; margin-bottom: 4px; color: var(--text-main); }
+        .sidebar-doc-item { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: white; margin-bottom: 10px; font-size: 12px; transition: all 0.2s; cursor: pointer; }
+        .sidebar-doc-item:hover { border-color: var(--primary); box-shadow: 0 2px 6px rgba(37,99,235,0.1); }
+        .sidebar-doc-item b { display: block; margin-bottom: 4px; color: var(--text-main); font-size: 13px; }
         .sidebar-doc-item span { color: var(--text-muted); }
 
         /* CHECK CITIZEN MODAL */
@@ -318,9 +320,9 @@
         </div>
     </div>
 
-    <!-- КАРТОЧКА ОСТАНОВКИ -->
+    <!-- КАРТОЧКА ОСТАНОВКИ (С БОКОВОЙ ПАНЕЛЬЮ) -->
     <div class="modal" id="detail-stop-modal">
-        <div class="modal-content" style="max-width: 900px;">
+        <div class="modal-content" style="max-width: 1050px;">
             <div class="modal-header">
                 <h2>Карточка остановки</h2>
                 <button class="modal-close" onclick="closeModal('detail-stop-modal')"><i class="fa-solid fa-xmark"></i></button>
@@ -359,24 +361,14 @@
         </div>
     </div>
 
-    <!-- КАРТОЧКА ДЕЙСТВИЯ (С БОКОВОЙ ПАНЕЛЬЮ) -->
+    <!-- КАРТОЧКА ДЕЙСТВИЯ (ОБЫЧНАЯ) -->
     <div class="modal" id="action-detail-modal">
-        <div class="modal-content" style="max-width: 900px;">
+        <div class="modal-content" style="max-width: 500px;">
             <div class="modal-header">
                 <h2>Детали документа</h2>
                 <button class="modal-close" onclick="closeModal('action-detail-modal')"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <div class="modal-body">
-                <div class="action-modal-layout">
-                    <!-- Левая часть - сам документ -->
-                    <div id="action-detail-content"></div>
-                    <!-- Правая часть - все документы гражданина -->
-                    <div class="sidebar-docs">
-                        <h4><i class="fa-regular fa-folder-open"></i> Документы гражданина</h4>
-                        <div id="sidebar-docs-list"></div>
-                    </div>
-                </div>
-            </div>
+            <div class="modal-body" id="action-detail-content"></div>
         </div>
     </div>
 
@@ -539,7 +531,6 @@
             const stopDocs = allDocs.filter(d => d.stop_id === s.id);
             const actionCount = stopDocs.filter(d => d.document_type !== 'Протокол об остановке ТС').length;
             
-            // ИСПРАВЛЕНИЕ: Добавлен номер игрового дня
             tbody.innerHTML += `
                 <tr onclick="openStopDetails(${s.id})">
                     <td>
@@ -635,14 +626,12 @@
         const res = document.getElementById('check-citizen-result');
         res.style.display = 'block';
 
-        // ТС
         const vList = document.getElementById('check-vehicles-list');
         const vDocs = allVehicles.filter(v => v.patient_id === pid);
         vList.innerHTML = vDocs.length 
             ? vDocs.map(v => `<div class="list-item"><span>${v.metadata?.vehicle_name}</span><b>${v.metadata?.plate}</b></div>`).join('')
             : '<div style="color:var(--text-muted); font-size:12px;">Нет активных ТС</div>';
 
-        // Остановки
         const sList = document.getElementById('check-stops-list');
         const sDocs = allStops.filter(s => s.patient_id === pid);
         sList.innerHTML = sDocs.length 
@@ -738,101 +727,126 @@
         openStopDetails(id);
     }
 
-    // --- КАРТОЧКА ОСТАНОВКИ ---
+    // --- КАРТОЧКА ОСТАНОВКИ (С БОКОВОЙ ПАНЕЛЬЮ) ---
     async function openStopDetails(id) {
         currentStopId = id;
         const s = allStops.find(x => x.id === id);
+        if (!s) return;
+        
+        // Показываем модалку с лоадером
+        document.getElementById('detail-stop-content').innerHTML = '<div style="padding:40px; text-align:center;"><div class="spinner" style="margin:0 auto; border-top-color:var(--primary);"></div></div>';
+        document.getElementById('detail-stop-modal').classList.add('active');
+
         const p = s.profiles || {};
         
         const { data: docs } = await supabaseClient.from('documents').select('*').eq('stop_id', id);
         const actions = docs.filter(d => d.document_type !== 'Протокол об остановке ТС');
         const protocol = docs.find(d => d.document_type === 'Протокол об остановке ТС');
 
-        let html = `
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:24px;">
-                <div>
-                    <h3 style="font-size:24px; font-weight:800; color:var(--text-main); margin-bottom:4px;">Остановка № ${s.doc_number}</h3>
-                    <p style="color:var(--text-muted); font-size:14px;">День ${s.game_day} · ${new Date(s.created_at).toLocaleString()}</p>
-                </div>
-                <div style="display:flex; gap:12px; align-items:center;">
-                    <span class="status-badge ${s.status === 'open' ? 'status-open' : 'status-closed'}" style="font-size:14px; padding:6px 14px;">
-                        ${s.status === 'open' ? 'Открыта' : 'Закрыта'}
-                    </span>
-                    ${s.status === 'closed' ? `<button class="btn btn-warning btn-sm" onclick="reopenStop(${s.id})"><i class="fa-solid fa-rotate-left"></i> Возобновить</button>` : ''}
-                    <button class="btn-icon danger" onclick="deleteStop(${s.id})" title="Удалить остановку"><i class="fa-regular fa-trash-can"></i></button>
-                </div>
-            </div>
-
-            <div class="details-grid">
-                <div class="info-box">
-                    <h4><i class="fa-regular fa-user"></i> Сведения о водителе</h4>
-                    <div class="info-row"><span class="info-label">ФИО</span><span class="info-value">${p.last_name} ${p.first_name} ${p.patronymic || ''}</span></div>
-                    <div class="info-row"><span class="info-label">Дата рождения</span><span class="info-value">${p.dob ? new Date(p.dob).toLocaleDateString() : '—'}</span></div>
-                    <div class="info-row"><span class="info-label">Паспорт</span><span class="info-value">${p.pass_series || ''} ${p.pass_number || ''}</span></div>
-                    <div class="info-row"><span class="info-label">Вод. удостоверение</span><span class="info-value">${p.driver_license || '—'}</span></div>
-                </div>
-                <div class="info-box">
-                    <h4><i class="fa-solid fa-car"></i> Сведения о ТС</h4>
-                    <div class="info-row"><span class="info-label">Марка / Модель</span><span class="info-value">${s.vehicle_model}</span></div>
-                    <div class="info-row"><span class="info-label">Цвет</span><span class="info-value">${s.vehicle_color}</span></div>
-                    <div class="info-row"><span class="info-label">Госномер</span><span class="info-value"><span class="plate-badge">${s.vehicle_plate}</span></span></div>
-                    <div class="info-row"><span class="info-label">Документ на ТС</span><span class="info-value">${s.vehicle_doc_number}</span></div>
-                </div>
-            </div>
-
-            <div class="info-box" style="margin-bottom:24px; background:#f8fafc; border-color:var(--border);">
-                <h4><i class="fa-solid fa-pen"></i> Примечание к остановке</h4>
-                ${s.status === 'open' 
-                    ? `<textarea class="form-control" id="edit-stop-note" rows="2" style="margin-bottom:12px;">${s.note || ''}</textarea>
-                       <button class="btn btn-primary btn-sm" onclick="updateStopNote(${s.id})"><i class="fa-solid fa-check"></i> Сохранить</button>`
-                    : `<p style="color:var(--text-main); font-size:14px;">${s.note || '—'}</p>`
-                }
-            </div>
-        `;
-
-        if (s.status === 'open') {
-            html += `
-                <div style="display:flex; gap:12px; margin-bottom:24px; flex-wrap:wrap;">
-                    <button class="btn btn-primary" onclick="addAction('generator-admin-order.html')"><i class="fa-solid fa-file-contract"></i> Постановление</button>
-                    <button class="btn btn-primary" onclick="addAction('generator-detention.html')"><i class="fa-solid fa-handcuffs"></i> Задержание</button>
-                    <button class="btn btn-primary" onclick="addAction('generator-protocol-search.html')"><i class="fa-solid fa-magnifying-glass"></i> Обыск</button>
-                    <button class="btn btn-danger" style="margin-left:auto;" onclick="closeStop(${s.id})"><i class="fa-solid fa-lock"></i> Закрыть остановку</button>
-                </div>
-            `;
-        }
-
-        html += `<h3 style="font-size:18px; margin-bottom:16px; color:var(--text-main);">Процессуальные действия <span style="color:var(--text-muted); font-weight:500;">(${actions.length})</span></h3>`;
+        // Грузим все документы гражданина для сайдбара
+        const { data: citizenDocs } = await supabaseClient.from('documents').select('*').eq('patient_id', s.patient_id).order('created_at', { ascending: false });
         
-        if (!actions.length) html += `<p style="color:var(--text-muted); margin-bottom:24px; font-size:14px;">Нет прикрепленных документов</p>`;
-        else {
-            actions.forEach(a => {
-                html += `
-                    <div class="action-item" onclick="openActionDetail(${a.id})">
-                        <div class="action-item-info">
-                            <h4>${a.document_type} № ${a.doc_number}</h4>
-                            <p>Статус: <span style="color:${a.status === 'active' ? 'var(--success)' : 'var(--danger)'}; font-weight:600;">${a.status === 'active' ? 'Действителен' : 'Аннулирован'}</span></p>
-                        </div>
-                        <i class="fa-solid fa-chevron-right" style="color:var(--text-muted);"></i>
+        let sidebarHtml = '';
+        if (citizenDocs && citizenDocs.length) {
+            citizenDocs.forEach(d => {
+                sidebarHtml += `
+                    <div class="sidebar-doc-item" onclick="openActionDetail(${d.id})">
+                        <b>${d.document_type}</b>
+                        <span>№ ${d.doc_number}</span><br>
+                        <span style="color:${d.status === 'active' ? 'var(--success)' : 'var(--danger)'};">${d.status === 'active' ? 'Активен' : 'Аннулирован'}</span>
                     </div>
                 `;
             });
+        } else {
+            sidebarHtml = '<div style="color:var(--text-muted); font-size:12px;">Нет документов</div>';
         }
 
-        if (protocol) {
-            html += `
-                <h3 style="font-size:18px; margin-top:24px; margin-bottom:16px; color:var(--text-main);">Итоговый протокол</h3>
-                <div class="action-item" onclick="openActionDetail(${protocol.id})" style="border-color:var(--success); background:#f0fdf4;">
-                    <div class="action-item-info">
-                        <h4 style="color:var(--success);">${protocol.document_type} № ${protocol.doc_number}</h4>
-                        <p>Создан при закрытии остановки</p>
+        let html = `
+            <div class="action-modal-layout">
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:24px;">
+                        <div>
+                            <h3 style="font-size:24px; font-weight:800; color:var(--text-main); margin-bottom:4px;">Остановка № ${s.doc_number}</h3>
+                            <p style="color:var(--text-muted); font-size:14px;">День ${s.game_day} · ${new Date(s.created_at).toLocaleString()}</p>
+                        </div>
+                        <div style="display:flex; gap:12px; align-items:center;">
+                            <span class="status-badge ${s.status === 'open' ? 'status-open' : 'status-closed'}" style="font-size:14px; padding:6px 14px;">
+                                ${s.status === 'open' ? 'Открыта' : 'Закрыта'}
+                            </span>
+                            ${s.status === 'closed' ? `<button class="btn btn-warning btn-sm" onclick="reopenStop(${s.id})"><i class="fa-solid fa-rotate-left"></i> Возобновить</button>` : ''}
+                            <button class="btn-icon danger" onclick="deleteStop(${s.id})" title="Удалить остановку"><i class="fa-regular fa-trash-can"></i></button>
+                        </div>
                     </div>
-                    <i class="fa-solid fa-file-pdf" style="color:var(--success); font-size:18px;"></i>
+
+                    <div class="details-grid">
+                        <div class="info-box">
+                            <h4><i class="fa-regular fa-user"></i> Сведения о водителе</h4>
+                            <div class="info-row"><span class="info-label">ФИО</span><span class="info-value">${p.last_name} ${p.first_name} ${p.patronymic || ''}</span></div>
+                            <div class="info-row"><span class="info-label">Дата рождения</span><span class="info-value">${p.dob ? new Date(p.dob).toLocaleDateString() : '—'}</span></div>
+                            <div class="info-row"><span class="info-label">Паспорт</span><span class="info-value">${p.pass_series || ''} ${p.pass_number || ''}</span></div>
+                            <div class="info-row"><span class="info-label">Вод. удостоверение</span><span class="info-value">${p.driver_license || '—'}</span></div>
+                        </div>
+                        <div class="info-box">
+                            <h4><i class="fa-solid fa-car"></i> Сведения о ТС</h4>
+                            <div class="info-row"><span class="info-label">Марка / Модель</span><span class="info-value">${s.vehicle_model}</span></div>
+                            <div class="info-row"><span class="info-label">Цвет</span><span class="info-value">${s.vehicle_color}</span></div>
+                            <div class="info-row"><span class="info-label">Госномер</span><span class="info-value"><span class="plate-badge">${s.vehicle_plate}</span></span></div>
+                            <div class="info-row"><span class="info-label">Документ на ТС</span><span class="info-value">${s.vehicle_doc_number}</span></div>
+                        </div>
+                    </div>
+
+                    <div class="info-box" style="margin-bottom:24px; background:#f8fafc; border-color:var(--border);">
+                        <h4><i class="fa-solid fa-pen"></i> Примечание к остановке</h4>
+                        ${s.status === 'open' 
+                            ? `<textarea class="form-control" id="edit-stop-note" rows="2" style="margin-bottom:12px;">${s.note || ''}</textarea>
+                               <button class="btn btn-primary btn-sm" onclick="updateStopNote(${s.id})"><i class="fa-solid fa-check"></i> Сохранить</button>`
+                            : `<p style="color:var(--text-main); font-size:14px;">${s.note || '—'}</p>`
+                        }
+                    </div>
+
+                    ${s.status === 'open' ? `
+                        <div style="display:flex; gap:12px; margin-bottom:24px; flex-wrap:wrap;">
+                            <button class="btn btn-primary" onclick="addAction('generator-admin-order.html')"><i class="fa-solid fa-file-contract"></i> Постановление</button>
+                            <button class="btn btn-primary" onclick="addAction('generator-detention.html')"><i class="fa-solid fa-handcuffs"></i> Задержание</button>
+                            <button class="btn btn-primary" onclick="addAction('generator-protocol-search.html')"><i class="fa-solid fa-magnifying-glass"></i> Обыск</button>
+                            <button class="btn btn-danger" style="margin-left:auto;" onclick="closeStop(${s.id})"><i class="fa-solid fa-lock"></i> Закрыть остановку</button>
+                        </div>
+                    ` : ''}
+
+                    <h3 style="font-size:18px; margin-bottom:16px; color:var(--text-main);">Действия по остановке <span style="color:var(--text-muted); font-weight:500;">(${actions.length})</span></h3>
+                    
+                    ${!actions.length ? `<p style="color:var(--text-muted); margin-bottom:24px; font-size:14px;">Нет прикрепленных документов</p>` : ''}
+                    ${actions.map(a => `
+                        <div class="action-item" onclick="openActionDetail(${a.id})">
+                            <div class="action-item-info">
+                                <h4>${a.document_type} № ${a.doc_number}</h4>
+                                <p>Статус: <span style="color:${a.status === 'active' ? 'var(--success)' : 'var(--danger)'}; font-weight:600;">${a.status === 'active' ? 'Действителен' : 'Аннулирован'}</span></p>
+                            </div>
+                            <i class="fa-solid fa-chevron-right" style="color:var(--text-muted);"></i>
+                        </div>
+                    `).join('')}
+
+                    ${protocol ? `
+                        <h3 style="font-size:18px; margin-top:24px; margin-bottom:16px; color:var(--text-main);">Итоговый протокол</h3>
+                        <div class="action-item" onclick="openActionDetail(${protocol.id})" style="border-color:var(--success); background:#f0fdf4;">
+                            <div class="action-item-info">
+                                <h4 style="color:var(--success);">${protocol.document_type} № ${protocol.doc_number}</h4>
+                                <p>Создан при закрытии остановки</p>
+                            </div>
+                            <i class="fa-solid fa-file-pdf" style="color:var(--success); font-size:18px;"></i>
+                        </div>
+                    ` : ''}
                 </div>
-            `;
-        }
+
+                <!-- SIDEBAR -->
+                <div class="sidebar-docs">
+                    <h4><i class="fa-regular fa-folder-open"></i> Все документы водителя</h4>
+                    ${sidebarHtml}
+                </div>
+            </div>
+        `;
 
         document.getElementById('detail-stop-content').innerHTML = html;
-        openModal('detail-stop-modal');
     }
 
     function addAction(url) {
@@ -845,13 +859,12 @@
         window.location.href = `generator-stop-protocol.html?stop_id=${id}`;
     }
 
-    // --- ДЕТАЛИ ДЕЙСТВИЯ (С БОКОВОЙ ПАНЕЛЬЮ) ---
+    // --- ДЕТАЛИ ДЕЙСТВИЯ (ПРОСТАЯ МОДАЛКА) ---
     async function openActionDetail(docId) {
         const { data: doc } = await supabaseClient.from('documents').select('*').eq('id', docId).single();
         if (!doc) return;
         const { data: { publicUrl } } = supabaseClient.storage.from('documents').getPublicUrl(doc.file_path);
 
-        // Основная инфа слева
         let html = `
             <div style="background:#f8fafc; border:1px solid var(--border); border-radius:var(--radius-md); padding:20px; margin-bottom:24px;">
                 <div class="info-row" style="margin-bottom:12px;"><span class="info-label">Тип документа</span><span class="info-value">${doc.document_type}</span></div>
@@ -859,34 +872,12 @@
                 <div class="info-row" style="margin-bottom:12px;"><span class="info-label">Дата создания</span><span class="info-value">${new Date(doc.created_at).toLocaleString()}</span></div>
                 <div class="info-row"><span class="info-label">Статус</span><span class="info-value" style="color:${doc.status === 'active' ? 'var(--success)' : 'var(--danger)'};">${doc.status === 'active' ? 'Действителен' : 'Аннулирован'}</span></div>
             </div>
-            <div style="display:flex; flex-direction:column; gap:12px;">
-                <button class="btn btn-primary" style="width:100%; justify-content:center;" onclick="viewPDF('${publicUrl}')"><i class="fa-solid fa-eye"></i> Открыть PDF</button>
-                <a href="${publicUrl}" download class="btn btn-secondary" style="width:100%; justify-content:center;"><i class="fa-solid fa-download"></i> Скачать</a>
+            <div style="display:flex; gap:12px;">
+                <button class="btn btn-primary" style="flex:1; justify-content:center;" onclick="viewPDF('${publicUrl}')"><i class="fa-solid fa-eye"></i> Открыть PDF</button>
+                <a href="${publicUrl}" download class="btn btn-secondary" style="flex:1; justify-content:center;"><i class="fa-solid fa-download"></i> Скачать</a>
             </div>
         `;
         document.getElementById('action-detail-content').innerHTML = html;
-
-        // Загружаем документы гражданина для правой панели
-        const s = allStops.find(x => x.id === doc.stop_id);
-        if (s) {
-            const { data: allCitizenDocs } = await supabaseClient.from('documents').select('*').eq('patient_id', s.patient_id).order('created_at', { ascending: false }).limit(10);
-            let sidebarHtml = '';
-            if (allCitizenDocs && allCitizenDocs.length) {
-                allCitizenDocs.forEach(d => {
-                    sidebarHtml += `
-                        <div class="sidebar-doc-item">
-                            <b>${d.document_type}</b>
-                            <span>№ ${d.doc_number}</span><br>
-                            <span style="color:${d.status === 'active' ? 'var(--success)' : 'var(--danger)'};">${d.status === 'active' ? 'Активен' : 'Аннулирован'}</span>
-                        </div>
-                    `;
-                });
-            } else {
-                sidebarHtml = '<div style="color:var(--text-muted); font-size:12px;">Нет документов</div>';
-            }
-            document.getElementById('sidebar-docs-list').innerHTML = sidebarHtml;
-        }
-
         openModal('action-detail-modal');
     }
 
