@@ -687,64 +687,6 @@
             else await checkOverdue();
         }
 
-        document.getElementById('login-form').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const btn = document.querySelector('.btn-login');
-            btn.disabled = true;
-            btn.textContent = 'Проверка...';
-            
-            const { error } = await supabaseClient.auth.signInWithPassword({
-                email: document.getElementById('email').value,
-                password: document.getElementById('password').value
-            });
-            
-            if (error) {
-                const errBox = document.getElementById('auth-error');
-                errBox.textContent = 'Ошибка: ' + error.message;
-                errBox.style.display = 'block';
-                btn.disabled = false;
-                btn.textContent = 'Войти';
-            }
-        });
-
-        document.getElementById('logout-btn').addEventListener('click', () => {
-            sessionStorage.removeItem('adminLastView'); 
-            supabaseClient.auth.signOut();
-        });
-
-        supabaseClient.auth.onAuthStateChange(async (event, session) => {
-            if (session) {
-                const { data: profile } = await supabaseClient.from('profiles').select('role').eq('id', session.user.id).single();
-                if (!profile || profile.role !== 'admin') {
-                    alert("У вас нет прав администратора!");
-                    await supabaseClient.auth.signOut();
-                    return;
-                }
-                document.getElementById('auth-screen').style.display = 'none';
-                document.getElementById('dashboard-screen').style.display = 'block';
-                
-                await loadGlobalDay();
-
-                const saved = sessionStorage.getItem('adminLastView');
-                if (saved) {
-                    const s = JSON.parse(saved);
-                    if (s.view === 'org') {
-                        switchView('org', s.orgId, s.orgName);
-                    } else {
-                        switchView(s.view);
-                    }
-                } else {
-                    switchView('org', 1, 'Единая Служба Спасения');
-                }
-
-            } else {
-                document.getElementById('auth-screen').style.display = 'flex';
-                document.getElementById('dashboard-screen').style.display = 'none';
-                document.querySelector('.btn-login').disabled = false;
-                document.querySelector('.btn-login').textContent = 'Войти';
-            }
-        });
-
         function switchView(viewType, orgId, orgName, element) {
             currentState.view = viewType;
             
