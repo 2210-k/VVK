@@ -604,17 +604,15 @@
         async function updateGlobalDay(newDay) {
             const day = parseInt(newDay);
             if (!day || day < 1) return alert("Введите корректный день");
-            
+
             const { error } = await supabaseClient.from('app_settings').upsert({ id: 1, current_day: day });
-            
-            if (error) {
-                alert("Ошибка сохранения: " + error.message);
-                return;
-            }
+            if (error) { alert("Ошибка сохранения: " + error.message); return; }
+
             globalCurrentDay = day;
             alert('Текущий день обновлен на ' + day);
-            if (currentState.view === 'org') loadOrgDocs();
-            if (currentState.view === 'all_docs') loadAllDocs();
+            if (currentState.view === 'org') await loadOrgDocs();
+            if (currentState.view === 'all_docs') await loadAllDocs();
+            if (currentState.view === 'bank') await loadBankData();
         }
 
         document.getElementById('login-form').addEventListener('submit', async (e) => {
@@ -1862,6 +1860,8 @@
         // ==========================================
         async function loadBankData() {
             try {
+                await checkOverdue();
+
                 const { data: clients } = await supabaseClient.from('profiles').select('*').eq('role', 'patient').order('last_name');
                 allCitizens = clients || [];
 
@@ -1869,10 +1869,10 @@
                 bankBalances = {};
                 (accounts || []).forEach(a => bankBalances[a.user_id] = Number(a.balance));
 
-                const { data: fines } = await supabaseClient.from('bank_fines').select('*');
+                const { data: fines } = await supabaseClient.from('bank_fines').select('*').order('id', { ascending: false });
                 bankFines = fines || [];
 
-                const { data: credits } = await supabaseClient.from('bank_credits').select('*');
+                const { data: credits } = await supabaseClient.from('bank_credits').select('*').order('id', { ascending: false });
                 bankCredits = credits || [];
 
                 if (selectedBankClient) {
@@ -1891,19 +1891,90 @@
                 alert("Ошибка загрузки банка: " + e.message);
             }
         }
+        async function checkOverdue() {
+            const TODAY = Number(globalCurrentDay) || 1;
+            const PENALTY_DAYS = 15;
 
-        function renderBankStats() {
-            document.getElementById('bank-stat-clients').textContent = allCitizens.length;
-            const totalBal = Object.values(bankBalances).reduce((a, b) => a + b, 0);
-            document.getElementById('bank-stat-balance').textContent = totalBal.toLocaleString() + ' 💵';
-            document.getElementById('bank-stat-fines').textContent = bankFines.filter(f => f.status === 'unpaid').length;
-            document.getElementById('bank-stat-credits').textContent = bankCredits.filter(c => c.status === 'active').length;
+            // ========== ШТРАФЫ ==========
+            const { data: fines } = await supabaseClient
+                .from('bank_fines')
+                .select('*')
+                .eq('status', 'unpaid');
+
+            if (fines && fines.length > 0) {
+                for (const f of fines) {
+                    const startDay = Number(f.last_penalty_day) || Number(f.issue_day) || 1;
+                    const daysPassed = TODAY - startDay;
+                    if (daysPassed < PENALTY_DAYS) continue;
+
+                    await supabaseClient.from('bank_fines')
+                        .update({ status: 'overdue', penalty_applied: true, last_penalty_day: TODAY })
+                        .eq('id', f.id);
+
+                    const newDocNum = 'IS' + String(Date.now()).slice(-7) + String(Math.floor(Math.random() * 100)).padStart(2, '0');
+                    await supabaseClient.from('bank_fines').insert({
+                        user_id: f.user_id,
+                        doc_number: newDocNum,
+                        amount: 1000,
+                        reason: 'Неуплата взыскания/адм.штрафа в установленный срок (15 дней)',
+                        status: 'unpaid',
+                        issue_day: TODAY,
+                        last_penalty_day: TODAY,
+                        penalty_applied: false
+                    });
+
+                    await supabaseClient.from('bank_transactions').insert({
+                        user_id: f.user_id,
+                        amount: 0,
+                        type: 'fine',
+                        description: `Исполнительский сбор по штрафу №${f.doc_number} — 1000 💵`,
+                        game_day: TODAY
+                    });
+                }
+            }
+
+            // ========== КРЕДИТЫ ==========
+            const { data: credits } = await supabaseClient
+                .from('bank_credits')
+                .select('*')
+                .in('status', ['active', 'overdue']);
+
+            if (credits && credits.length > 0) {
+                for (const c of credits) {
+                    const startDay = Number(c.last_penalty_day) || Number(c.issue_day) || 1;
+                    const daysPassed = TODAY - startDay;
+                    if (daysPassed < PENALTY_DAYS) continue;
+
+                    const { data: acc } = await supabaseClient.from('bank_accounts')
+                        .select('balance').eq('user_id', c.user_id).maybeSingle();
+                    const currentBal = acc ? Number(acc.balance) : 0;
+                    const newBal = currentBal - 500;
+                    await supabaseClient.from('bank_accounts').upsert({ user_id: c.user_id, balance: newBal });
+
+                    const newRemaining = Math.max(0, Number(c.remaining_amount) - 500 + 200);
+                    const newStatus = newRemaining <= 0 ? 'paid' : 'overdue';
+
+                    await supabaseClient.from('bank_credits').update({
+                        remaining_amount: newRemaining,
+                        status: newStatus,
+                        last_penalty_day: TODAY
+                    }).eq('id', c.id);
+
+                    await supabaseClient.from('bank_transactions').insert({
+                        user_id: c.user_id,
+                        amount: -500,
+                        type: 'credit_payment',
+                        description: `Просрочка по кредиту №${c.doc_number}: -500 💵 с баланса, +200 💵 пени`,
+                        game_day: TODAY
+                    });
+                }
+            }
         }
 
         function renderBankClients() {
             const box = document.getElementById('bank-clients-list');
             const q = document.getElementById('bank-search').value.toLowerCase();
-            
+
             const visible = allCitizens.filter(c => {
                 const fio = `${c.last_name} ${c.first_name} ${c.patronymic || ''}`.toLowerCase();
                 return fio.includes(q);
@@ -1919,18 +1990,19 @@
                 const div = document.createElement('div');
                 div.className = `bank-client-item ${selectedBankClient?.id === c.id ? 'active' : ''}`;
                 const bal = bankBalances[c.id] || 0;
-                
-                // Подсчет сумм штрафов и кредитов
-                const userFines = bankFines.filter(f => f.user_id === c.id && f.status === 'unpaid');
+
+                const userFines = bankFines.filter(f => f.user_id === c.id && (f.status === 'unpaid' || f.status === 'overdue'));
                 const totalFines = userFines.reduce((sum, f) => sum + Number(f.amount), 0);
-                const userCredits = bankCredits.filter(cr => cr.user_id === c.id && cr.status === 'active');
+                const userCredits = bankCredits.filter(cr => cr.user_id === c.id && (cr.status === 'active' || cr.status === 'overdue'));
                 const totalCredits = userCredits.reduce((sum, cr) => sum + Number(cr.remaining_amount), 0);
+                const hasOverdue = bankFines.some(f => f.user_id === c.id && f.status === 'overdue')
+                    || bankCredits.some(cr => cr.user_id === c.id && cr.status === 'overdue');
 
                 div.innerHTML = `
-                    <h4>${c.last_name} ${c.first_name}</h4>
+                    <h4>${hrEscape(c.last_name)} ${hrEscape(c.first_name)}${hasOverdue ? ' <span style="color:#b91c1c;">⚠</span>' : ''}</h4>
                     <p style="margin-bottom: 3px;">Баланс: <b style="color:${bal < 0 ? 'var(--danger)' : 'var(--success)'}">${bal.toLocaleString()} 💵</b></p>
                     <p style="font-size:11px; color:#64748b; margin:0;">
-                        Штрафы: <b style="color:var(--danger);">${totalFines.toLocaleString()} 💵</b> 
+                        Штрафы: <b style="color:var(--danger);">${totalFines.toLocaleString()} 💵</b>
                         | Кредиты: <b style="color:var(--warning);">${totalCredits.toLocaleString()} 💵</b>
                     </p>
                 `;
@@ -1943,20 +2015,66 @@
             });
         }
 
+        function renderBankClients() {
+            const box = document.getElementById('bank-clients-list');
+            const q = document.getElementById('bank-search').value.toLowerCase();
+
+            const visible = allCitizens.filter(c => {
+                const fio = `${c.last_name} ${c.first_name} ${c.patronymic || ''}`.toLowerCase();
+                return fio.includes(q);
+            });
+
+            box.innerHTML = '';
+            if (!visible.length) {
+                box.innerHTML = '<div style="padding:20px; text-align:center; color:#888;">Ничего не найдено</div>';
+                return;
+            }
+
+            visible.forEach(c => {
+                const div = document.createElement('div');
+                div.className = `bank-client-item ${selectedBankClient?.id === c.id ? 'active' : ''}`;
+                const bal = bankBalances[c.id] || 0;
+
+                const userFines = bankFines.filter(f => f.user_id === c.id && (f.status === 'unpaid' || f.status === 'overdue'));
+                const totalFines = userFines.reduce((sum, f) => sum + Number(f.amount), 0);
+                const userCredits = bankCredits.filter(cr => cr.user_id === c.id && (cr.status === 'active' || cr.status === 'overdue'));
+                const totalCredits = userCredits.reduce((sum, cr) => sum + Number(cr.remaining_amount), 0);
+                const hasOverdue = bankFines.some(f => f.user_id === c.id && f.status === 'overdue')
+                    || bankCredits.some(cr => cr.user_id === c.id && cr.status === 'overdue');
+
+                div.innerHTML = `
+                    <h4>${hrEscape(c.last_name)} ${hrEscape(c.first_name)}${hasOverdue ? ' <span style="color:#b91c1c;">⚠</span>' : ''}</h4>
+                    <p style="margin-bottom: 3px;">Баланс: <b style="color:${bal < 0 ? 'var(--danger)' : 'var(--success)'}">${bal.toLocaleString()} 💵</b></p>
+                    <p style="font-size:11px; color:#64748b; margin:0;">
+                        Штрафы: <b style="color:var(--danger);">${totalFines.toLocaleString()} 💵</b>
+                        | Кредиты: <b style="color:var(--warning);">${totalCredits.toLocaleString()} 💵</b>
+                    </p>
+                `;
+                div.onclick = () => {
+                    selectedBankClient = c;
+                    renderBankClients();
+                    renderBankClientDetails(c.id);
+                };
+                box.appendChild(div);
+            });
+        }
+        
         function renderBankClientDetails(userId) {
             const client = allCitizens.find(c => c.id === userId);
             if (!client) return;
-            
+
             const bal = bankBalances[userId] || 0;
             const fines = bankFines.filter(f => f.user_id === userId);
             const credits = bankCredits.filter(c => c.user_id === userId);
+            const TODAY = Number(globalCurrentDay) || 1;
+            const PENALTY_DAYS = 15;
 
             const mainBox = document.getElementById('bank-client-details');
-            
+
             let html = `
                 <div class="client-header" style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid #eee; padding-bottom:15px; margin-bottom:20px;">
                     <div>
-                        <h2 style="margin:0; font-size:22px; color:#172033;">${client.last_name} ${client.first_name} ${client.patronymic || ''}</h2>
+                        <h2 style="margin:0; font-size:22px; color:#172033;">${hrEscape(client.last_name)} ${hrEscape(client.first_name)} ${hrEscape(client.patronymic || '')}</h2>
                     </div>
                     <div style="text-align:right;">
                         <div style="font-size:12px; color:#64748b; font-weight:bold;">ТЕКУЩИЙ БАЛАНС</div>
@@ -1975,18 +2093,46 @@
                 </div>
             `;
 
-            html += `<div class="details-section"><h3 style="border-left:4px solid var(--primary); padding-left:10px; font-size:16px;">🚨 Штрафы (${fines.filter(f=>f.status==='unpaid').length} активных)</h3>`;
+            // ---------- ШТРАФЫ ----------
+            const activeFinesCount = fines.filter(f => f.status === 'unpaid' || f.status === 'overdue').length;
+            html += `<div class="details-section"><h3 style="border-left:4px solid var(--primary); padding-left:10px; font-size:16px;">🚨 Штрафы (${activeFinesCount} активных)</h3>`;
             if (!fines.length) {
                 html += `<p style="color:#888; font-size:13px;">Нет штрафов</p>`;
             } else {
-                html += `<table class="table-mini"><thead><tr><th>Номер</th><th>Причина</th><th>Сумма</th><th>Статус</th><th>Действия</th></tr></thead><tbody>`;
+                html += `<table class="table-mini"><thead><tr>
+                    <th>Номер</th><th>Причина</th><th>Сумма</th><th>Осталось на оплату</th><th>Статус</th><th>Действия</th>
+                </tr></thead><tbody>`;
                 fines.forEach(f => {
-                    const badge = f.status === 'paid' ? '<span class="badge badge-paid">Оплачен</span>' : (f.status === 'cancelled' ? '<span class="badge badge-cancelled">Аннулирован</span>' : '<span class="badge badge-unpaid">Не оплачен</span>');
-                    const payBtn = f.status === 'unpaid' ? `<button class="btn-action bg-green" style="padding:5px 8px; font-size:11px;" onclick="payBankFine('${f.id}')">Оплатить</button>` : '';
+                    let badge, daysLeft;
+                    const startDay = Number(f.last_penalty_day) || Number(f.issue_day) || 1;
+
+                    if (f.status === 'paid') {
+                        badge = '<span class="badge badge-paid">Оплачен</span>';
+                        daysLeft = '—';
+                    } else if (f.status === 'cancelled') {
+                        badge = '<span class="badge badge-cancelled">Аннулирован</span>';
+                        daysLeft = '—';
+                    } else if (f.status === 'overdue') {
+                        const overdueBy = TODAY - startDay;
+                        badge = '<span class="badge" style="background:#fecaca; color:#7f1d1d;">ПРОСРОЧЕНО</span>';
+                        daysLeft = `<span style="color:#b91c1c; font-weight:bold;">просрочен на ${overdueBy} дн.</span>`;
+                    } else {
+                        badge = '<span class="badge badge-unpaid">Не оплачен</span>';
+                        const left = PENALTY_DAYS - (TODAY - startDay);
+                        if (left > 0) {
+                            daysLeft = `<span style="color:#166534; font-weight:bold;">${left} дн.</span>`;
+                        } else {
+                            daysLeft = '<span style="color:#b91c1c; font-weight:bold;">истекает</span>';
+                        }
+                    }
+                    const payBtn = (f.status === 'unpaid' || f.status === 'overdue')
+                        ? `<button class="btn-action bg-green" style="padding:5px 8px; font-size:11px;" onclick="payBankFine('${f.id}')">Оплатить</button>`
+                        : '';
                     html += `<tr>
-                        <td><b>${f.doc_number}</b></td>
-                        <td>${f.reason}</td>
-                        <td style="color:var(--danger); font-weight:bold;">${f.amount} 💵</td>
+                        <td><b>${hrEscape(f.doc_number)}</b></td>
+                        <td>${hrEscape(f.reason)}</td>
+                        <td style="color:var(--danger); font-weight:bold;">${Number(f.amount).toLocaleString()} 💵</td>
+                        <td>${daysLeft}</td>
                         <td>${badge}</td>
                         <td style="white-space:nowrap;">
                             <button class="btn-action btn-view" style="padding:5px 8px; font-size:11px;" onclick="findAndPreviewDocument('${f.doc_number}')" title="Открыть документ">📄</button>
@@ -1999,17 +2145,41 @@
             }
             html += `</div>`;
 
+            // ---------- КРЕДИТЫ ----------
             html += `<div class="details-section"><h3 style="border-left:4px solid var(--primary); padding-left:10px; font-size:16px;">💳 Кредиты</h3>`;
             if (!credits.length) {
                 html += `<p style="color:#888; font-size:13px;">Нет кредитов</p>`;
             } else {
-                html += `<table class="table-mini"><thead><tr><th>Договор</th><th>Сумма / Остаток</th><th>До дня</th><th>Статус</th><th>Действия</th></tr></thead><tbody>`;
+                html += `<table class="table-mini"><thead><tr>
+                    <th>Договор</th><th>Сумма / Остаток</th><th>Осталось на оплату</th><th>Статус</th><th>Действия</th>
+                </tr></thead><tbody>`;
                 credits.forEach(c => {
-                    const badge = c.status === 'paid' ? '<span class="badge badge-paid">Погашен</span>' : (c.status === 'cancelled' ? '<span class="badge badge-cancelled">Аннулирован</span>' : '<span class="badge badge-active">Активен</span>');
+                    let badge, daysLeft;
+                    const startDay = Number(c.last_penalty_day) || Number(c.issue_day) || 1;
+
+                    if (c.status === 'paid') {
+                        badge = '<span class="badge badge-paid">Погашен</span>';
+                        daysLeft = '—';
+                    } else if (c.status === 'cancelled') {
+                        badge = '<span class="badge badge-cancelled">Аннулирован</span>';
+                        daysLeft = '—';
+                    } else if (c.status === 'overdue') {
+                        const overdueBy = TODAY - startDay;
+                        badge = '<span class="badge" style="background:#fecaca; color:#7f1d1d;">ПРОСРОЧЕН</span>';
+                        daysLeft = `<span style="color:#b91c1c; font-weight:bold;">просрочен на ${overdueBy} дн.</span>`;
+                    } else {
+                        badge = '<span class="badge badge-active">Активен</span>';
+                        const left = PENALTY_DAYS - (TODAY - startDay);
+                        if (left > 0) {
+                            daysLeft = `<span style="color:#166534; font-weight:bold;">${left} дн.</span>`;
+                        } else {
+                            daysLeft = '<span style="color:#b91c1c; font-weight:bold;">истекает</span>';
+                        }
+                    }
                     html += `<tr>
-                        <td><b>${c.doc_number}</b></td>
-                        <td>${c.amount} / <b>${c.remaining_amount}</b> 💵</td>
-                        <td>${c.end_day}</td>
+                        <td><b>${hrEscape(c.doc_number)}</b></td>
+                        <td>${Number(c.amount).toLocaleString()} / <b>${Number(c.remaining_amount).toLocaleString()}</b> 💵</td>
+                        <td>${daysLeft}</td>
                         <td>${badge}</td>
                         <td style="white-space:nowrap;">
                             <button class="btn-action btn-view" style="padding:5px 8px; font-size:11px;" onclick="findAndPreviewDocument('${c.doc_number}')" title="Открыть договор">📄</button>
@@ -2021,6 +2191,7 @@
             }
             html += `</div>`;
 
+            // ---------- ИСТОРИЯ ----------
             html += `<div class="details-section">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:20px; margin-bottom:10px;">
                     <h3 style="border-left:4px solid var(--primary); padding-left:10px; font-size:16px; margin:0;">📜 История операций</h3>
@@ -2044,11 +2215,11 @@
                     html += `<tr>
                         <td>${new Date(t.created_at).toLocaleDateString('ru-RU')}</td>
                         <td>${typeLabel}</td>
-                        <td>${t.description || ''}</td>
+                        <td>${hrEscape(t.description || '')}</td>
                         <td style="font-weight:bold; color:${color};">${prefix}${t.amount} 💵</td>
                         <td style="white-space:nowrap;">
-                            <button class="btn-action btn-edit" style="padding:5px 8px; font-size:11px;" onclick="cancelTransaction('${t.id}')" title="Отменить транзакцию (вернуть баланс)">↩️ Отменить</button>
-                            <button class="btn-action btn-delete" style="padding:5px 8px; font-size:11px;" onclick="deleteTransaction('${t.id}')" title="Удалить запись без возврата баланса">🗑️</button>
+                            <button class="btn-action btn-edit" style="padding:5px 8px; font-size:11px;" onclick="cancelTransaction('${t.id}')" title="Отменить транзакцию">↩️</button>
+                            <button class="btn-action btn-delete" style="padding:5px 8px; font-size:11px;" onclick="deleteTransaction('${t.id}')" title="Удалить без возврата">🗑️</button>
                         </td>
                     </tr>`;
                 });
@@ -2288,6 +2459,7 @@
                     remaining_amount: totalDue,
                     issue_day: globalCurrentDay,
                     end_day: endDay,
+                    last_penalty_day: globalCurrentDay,
                     status: 'active'
                 }).select().single();
 
@@ -2406,7 +2578,7 @@
         async function payBankFine(fineId) {
             const fine = bankFines.find(f => String(f.id) === String(fineId));
             if (!fine) return alert('Штраф не найден (возможно, устарел — обновите банк)');
-            if (fine.status !== 'unpaid') return alert('Штраф уже не активен');
+            if (fine.status !== 'unpaid' && fine.status !== 'overdue') return alert('Штраф уже не активен');
 
             const bal = bankBalances[fine.user_id] || 0;
             if (bal < Number(fine.amount)) return alert('У клиента недостаточно средств для оплаты!');
