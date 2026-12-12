@@ -686,6 +686,82 @@
             if (currentState.view === 'bank') await loadBankData();
             else await checkOverdue();
         }
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.querySelector('.btn-login');
+            btn.disabled = true;
+            btn.textContent = 'Проверка...';
+            
+            const { data, error } = await supabaseClient.auth.signInWithPassword({
+                email: document.getElementById('email').value,
+                password: document.getElementById('password').value
+            });
+            
+            if (error) {
+                const errBox = document.getElementById('auth-error');
+                errBox.textContent = 'Ошибка: ' + error.message;
+                errBox.style.display = 'block';
+                btn.disabled = false;
+                btn.textContent = 'Войти';
+            } else {
+                console.log("Успешный вход через форму");
+                setTimeout(() => {
+                    if (document.getElementById('auth-screen').style.display !== 'none') {
+                        btn.disabled = false;
+                        btn.textContent = 'Войти';
+                    }
+                }, 2000);
+            }
+        });
+
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            sessionStorage.removeItem('adminLastView'); 
+            supabaseClient.auth.signOut();
+        });
+
+        supabaseClient.auth.onAuthStateChange(async (event, session) => {
+            console.log("🔔 Auth Event:", event, "| User:", session?.user?.email);
+            
+            if (session) {
+                const { data: profile, error: pError } = await supabaseClient.from('profiles').select('role').eq('id', session.user.id).single();
+                console.log("👤 Профиль:", profile, "| Ошибка:", pError);
+                
+                if (!profile || profile.role !== 'admin') {
+                    alert("У вас нет прав администратора! (Роль в базе: " + (profile ? profile.role : 'нет профиля') + ")");
+                    await supabaseClient.auth.signOut();
+                    return;
+                }
+                
+                document.getElementById('auth-screen').style.display = 'none';
+                document.getElementById('dashboard-screen').style.display = 'block';
+                console.log("✅ Экран переключен на Дашборд");
+                
+                try {
+                    await loadGlobalDay();
+                    const saved = sessionStorage.getItem('adminLastView');
+                    if (saved) {
+                        const s = JSON.parse(saved);
+                        if (s.view === 'org') {
+                            switchView('org', s.orgId, s.orgName);
+                        } else {
+                            switchView(s.view);
+                        }
+                    } else {
+                        switchView('org', 1, 'Единая Служба Спасения');
+                    }
+                } catch (err) {
+                    console.error("❌ Ошибка при загрузке интерфейса:", err);
+                }
+            } else {
+                document.getElementById('auth-screen').style.display = 'flex';
+                document.getElementById('dashboard-screen').style.display = 'none';
+                const btn = document.querySelector('.btn-login');
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Войти';
+                }
+            }
+        });
 
         function switchView(viewType, orgId, orgName, element) {
             currentState.view = viewType;
