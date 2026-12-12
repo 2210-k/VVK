@@ -2212,7 +2212,6 @@
             const fines = bankFines.filter(f => f.user_id === userId);
             const credits = bankCredits.filter(c => c.user_id === userId);
             const TODAY = Number(globalCurrentDay) || 1;
-            const PENALTY_DAYS = 15;
 
             const mainBox = document.getElementById('bank-client-details');
 
@@ -2263,7 +2262,7 @@
                         daysLeft = `<span style="color:#b91c1c; font-weight:bold;">просрочен на ${overdueBy} дн.</span>`;
                     } else {
                         badge = '<span class="badge badge-unpaid">Не оплачен</span>';
-                        const left = PENALTY_DAYS - (TODAY - startDay);
+                        const left = 15 - (TODAY - startDay);
                         if (left > 0) {
                             daysLeft = `<span style="color:#166534; font-weight:bold;">${left} дн.</span>`;
                         } else {
@@ -2314,7 +2313,7 @@
                         daysLeft = `<span style="color:#b91c1c; font-weight:bold;">просрочен на ${overdueBy} дн.</span>`;
                     } else {
                         badge = '<span class="badge badge-active">Активен</span>';
-                        const left = PENALTY_DAYS - (TODAY - startDay);
+                        const left = 15 - (TODAY - startDay);
                         if (left > 0) {
                             daysLeft = `<span style="color:#166534; font-weight:bold;">${left} дн.</span>`;
                         } else {
@@ -2374,7 +2373,6 @@
 
             mainBox.innerHTML = html;
         }
-
         async function findAndPreviewDocument(docNumber) {
             const { data: doc } = await supabaseClient
                 .from('documents')
