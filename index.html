@@ -1874,7 +1874,7 @@
         // ==========================================
         async function loadBankData() {
             try {
-                await checkOverdue();
+               // await checkOverdue();
 
                 const { data: clients } = await supabaseClient.from('profiles').select('*').eq('role', 'patient').order('last_name');
                 allCitizens = clients || [];
