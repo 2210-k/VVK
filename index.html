@@ -1891,6 +1891,17 @@
                 alert("Ошибка загрузки банка: " + e.message);
             }
         }
+
+        function renderBankStats() {
+            document.getElementById('bank-stat-clients').textContent = allCitizens.length;
+            const totalBal = Object.values(bankBalances).reduce((a, b) => a + b, 0);
+            document.getElementById('bank-stat-balance').textContent = totalBal.toLocaleString() + ' 💵';
+            document.getElementById('bank-stat-fines').textContent =
+                bankFines.filter(f => f.status === 'unpaid' || f.status === 'overdue').length;
+            document.getElementById('bank-stat-credits').textContent =
+                bankCredits.filter(c => c.status === 'active' || c.status === 'overdue').length;
+        }
+        
         async function checkOverdue() {
             const TODAY = Number(globalCurrentDay) || 1;
             const PENALTY_DAYS = 15;
