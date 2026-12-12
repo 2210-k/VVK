@@ -600,19 +600,91 @@
                 }
             } catch (e) { console.log(e); }
         }
+        async function rollbackPenalties(targetDay) {
+            // 1. ШТРАФЫ
+            // Удаляем исполнительские сборы, которые были созданы ПОСЛЕ targetDay
+            await supabaseClient.from('bank_fines')
+                .delete()
+                .eq('reason', 'Неуплата взыскания/адм.штрафа в установленный срок (15 дней)')
+                .gt('issue_day', targetDay);
 
+            // Возвращаем оригинальные штрафы в статус 'unpaid'
+            await supabaseClient.from('bank_fines')
+                .update({ status: 'unpaid', last_penalty_day: null })
+                .eq('status', 'overdue')
+                .gt('last_penalty_day', targetDay);
+
+            // Удаляем транзакции исполнительских сборов из истории
+            const { data: fineTxs } = await supabaseClient.from('bank_transactions')
+                .select('*')
+                .eq('type', 'fine')
+                .gt('game_day', targetDay)
+                .like('description', 'Исполнительский сбор%');
+            
+            if (fineTxs && fineTxs.length > 0) {
+                await supabaseClient.from('bank_transactions').delete().in('id', fineTxs.map(t => t.id));
+            }
+
+            // 2. КРЕДИТЫ
+            const { data: creditTxs } = await supabaseClient.from('bank_transactions')
+                .select('*')
+                .eq('type', 'credit_payment')
+                .gt('game_day', targetDay)
+                .like('description', 'Просрочка по кредиту%');
+
+            for (const tx of (creditTxs || [])) {
+                // Возвращаем деньги на баланс
+                const { data: acc } = await supabaseClient.from('bank_accounts').select('balance').eq('user_id', tx.user_id).maybeSingle();
+                const newBal = (acc ? Number(acc.balance) : 0) + Math.abs(Number(tx.amount));
+                await supabaseClient.from('bank_accounts').upsert({ user_id: tx.user_id, balance: newBal });
+
+                // Находим кредит и откатываем остаток
+                const match = tx.description.match(/№([\w-]+)/);
+                if (match) {
+                    const docNum = match[1];
+                    const { data: credit } = await supabaseClient.from('bank_credits').select('*').eq('doc_number', docNum).maybeSingle();
+                    if (credit) {
+                        // Вычисляем, сколько дней пени было списано (в описании сумма)
+                        const matchDeduct = tx.description.match(/-(\d+)/);
+                        const totalDeduct = matchDeduct ? Number(matchDeduct[1]) : 500;
+                        const times = totalDeduct / 500;
+                        const newRemaining = Number(credit.remaining_amount) + (times * 300);
+
+                        await supabaseClient.from('bank_credits').update({
+                            remaining_amount: newRemaining,
+                            status: 'active',
+                            last_penalty_day: null // Сбрасываем, чтобы отчет пошел заново
+                        }).eq('id', credit.id);
+                    }
+                }
+            }
+
+            if (creditTxs && creditTxs.length > 0) {
+                await supabaseClient.from('bank_transactions').delete().in('id', creditTxs.map(t => t.id));
+            }
+        }
+        
         async function updateGlobalDay(newDay) {
             const day = parseInt(newDay);
             if (!day || day < 1) return alert("Введите корректный день");
 
+            const oldDay = globalCurrentDay;
+
             const { error } = await supabaseClient.from('app_settings').upsert({ id: 1, current_day: day });
             if (error) { alert("Ошибка сохранения: " + error.message); return; }
 
+            // Если откатываем день назад — чистим пени
+            if (day < oldDay) {
+                await rollbackPenalties(day);
+            }
+
             globalCurrentDay = day;
             alert('Текущий день обновлен на ' + day);
+            
             if (currentState.view === 'org') await loadOrgDocs();
             if (currentState.view === 'all_docs') await loadAllDocs();
             if (currentState.view === 'bank') await loadBankData();
+            else await checkOverdue();
         }
 
         document.getElementById('login-form').addEventListener('submit', async (e) => {
@@ -1904,9 +1976,8 @@
         
         async function checkOverdue() {
             const TODAY = Number(globalCurrentDay) || 1;
-            const PENALTY_DAYS = 15;
 
-            // ========== ШТРАФЫ ==========
+            // ========== ШТРАФЫ (каждые 15 дней) ==========
             const { data: fines } = await supabaseClient
                 .from('bank_fines')
                 .select('*')
@@ -1916,7 +1987,8 @@
                 for (const f of fines) {
                     const startDay = Number(f.last_penalty_day) || Number(f.issue_day) || 1;
                     const daysPassed = TODAY - startDay;
-                    if (daysPassed < PENALTY_DAYS) continue;
+                    
+                    if (daysPassed < 15) continue;
 
                     await supabaseClient.from('bank_fines')
                         .update({ status: 'overdue', penalty_applied: true, last_penalty_day: TODAY })
@@ -1943,6 +2015,68 @@
                     });
                 }
             }
+
+            // ========== КРЕДИТЫ (каждый день после просрочки) ==========
+            const { data: credits } = await supabaseClient
+                .from('bank_credits')
+                .select('*')
+                .in('status', ['active', 'overdue']);
+
+            if (credits && credits.length > 0) {
+                for (const c of credits) {
+                    const startDay = Number(c.last_penalty_day) || Number(c.issue_day) || 1;
+                    const daysPassed = TODAY - startDay;
+                    
+                    let daysToPenalize = 0;
+                    if (c.status === 'overdue') {
+                        daysToPenalize = daysPassed; // Каждый день
+                    } else if (c.status === 'active') {
+                        if (daysPassed >= 15) {
+                            daysToPenalize = daysPassed - 14; // Начинаем с 16-го дня
+                        }
+                    }
+
+                    if (daysToPenalize <= 0) continue;
+
+                    let currentRemaining = Number(c.remaining_amount);
+                    let totalDeduct = 0;
+                    let totalAdd = 0;
+                    let actualDays = 0;
+
+                    // Цикл "догонялки", если перепрыгнули через несколько дней
+                    for (let i = 0; i < daysToPenalize; i++) {
+                        if (currentRemaining <= 0) break;
+                        currentRemaining = currentRemaining - 500 + 200;
+                        totalDeduct += 500;
+                        totalAdd += 200;
+                        actualDays++;
+                    }
+                    if (currentRemaining < 0) currentRemaining = 0;
+
+                    if (actualDays > 0) {
+                        const { data: acc } = await supabaseClient.from('bank_accounts')
+                            .select('balance').eq('user_id', c.user_id).maybeSingle();
+                        const currentBal = acc ? Number(acc.balance) : 0;
+                        const newBal = currentBal - totalDeduct;
+                        await supabaseClient.from('bank_accounts').upsert({ user_id: c.user_id, balance: newBal });
+
+                        await supabaseClient.from('bank_credits').update({
+                            remaining_amount: currentRemaining,
+                            status: currentRemaining <= 0 ? 'paid' : 'overdue',
+                            last_penalty_day: TODAY
+                        }).eq('id', c.id);
+
+                        await supabaseClient.from('bank_transactions').insert({
+                            user_id: c.user_id,
+                            amount: -totalDeduct,
+                            type: 'credit_payment',
+                            description: `Просрочка по кредиту №${c.doc_number}: -${totalDeduct} 💵 с баланса, +${totalAdd} 💵 пени`,
+                            game_day: TODAY
+                        });
+                    }
+                }
+            }
+        }
 
             // ========== КРЕДИТЫ ==========
             const { data: credits } = await supabaseClient
