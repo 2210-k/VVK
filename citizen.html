@@ -1483,7 +1483,7 @@
                     <td>${orgName}</td>
                     <td>${date}</td>
                     <td>
-                        <button class="btn-view" onclick="previewPrivateDoc('${encodeURIComponent(d.file_path)}')">👁️</button>
+                        <button class="btn-view" onclick="previewPrivateDoc('${encodeURIComponent(doc.file_path)}')">👁️</button>
                     </td>
                 </tr>
             `;
@@ -1628,7 +1628,7 @@
                         <td>${date}</td>
                         <td>${statusBadge}</td>
                         <td>
-                            <button class="btn-view" onclick="previewPrivateDoc('${encodeURIComponent(d.file_path)}')">👁️</button>
+                            <button class="btn-view" onclick="previewPrivateDoc('${encodeURIComponent(doc.file_path)}')">👁️</button>
                             <button type="button" class="btn-dl" onclick="downloadPrivateDoc('${encodeURIComponent(doc.file_path)}')">⬇️</button>
                         </td>
                     </tr>
@@ -1890,7 +1890,7 @@
                     <td>${date}</td>
                     <td>${statusBadge}</td>
                     <td>
-                        <button class="btn-view" onclick="previewPrivateDoc('${encodeURIComponent(d.file_path)}')">👁️</button>
+                        <button class="btn-view" onclick="previewPrivateDoc('${encodeURIComponent(doc.file_path)}')">👁️</button>
                         <button type="button" class="btn-dl" onclick="downloadPrivateDoc('${encodeURIComponent(doc.file_path)}')">⬇️</button>
                     </td>
                 </tr>
