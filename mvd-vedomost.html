@@ -421,6 +421,35 @@
     const SUPABASE_URL = 'https://omnrekfdjurrfzrwfzzn.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_v0z_8kT0ZmFH1uPiamR60w_vDNsIfKg';
     const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    async function getPrivateDocumentUrl(filePath) {
+        const { data, error } = await supabaseClient.storage.from('documents').createSignedUrl(filePath, 300);
+        if (error || !data?.signedUrl) throw new Error(error?.message || 'Не удалось получить ссылку на документ');
+        return data.signedUrl;
+    }
+
+    async function viewPrivatePdf(encodedPath) {
+        try {
+            await viewPDF(await getPrivateDocumentUrl(decodeURIComponent(encodedPath)));
+        } catch (error) {
+            showToast('Не удалось открыть документ: ' + error.message, true);
+        }
+    }
+
+    async function downloadPrivatePdf(encodedPath) {
+        try {
+            const url = await getPrivateDocumentUrl(decodeURIComponent(encodedPath));
+            const link = document.createElement('a');
+            link.href = url;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        } catch (error) {
+            showToast('Не удалось скачать документ: ' + error.message, true);
+        }
+    }
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
 
     let allCitizens = [], allVehicles = [], allStops = [], allDocs = [];
@@ -963,7 +992,6 @@
     async function openActionDetail(docId) {
         const { data: doc } = await supabaseClient.from('documents').select('*').eq('id', docId).single();
         if (!doc) return;
-        const { data: { publicUrl } } = supabaseClient.storage.from('documents').getPublicUrl(doc.file_path);
 
         let html = `
             <div style="background:#f8fafc; border:1px solid var(--border); border-radius:var(--radius-md); padding:20px; margin-bottom:24px;">
@@ -973,8 +1001,8 @@
                 <div class="info-row"><span class="info-label">Статус</span><span class="info-value" style="color:${doc.status === 'active' ? 'var(--success)' : 'var(--danger)'};">${doc.status === 'active' ? 'Действителен' : 'Аннулирован'}</span></div>
             </div>
             <div style="display:flex; gap:12px;">
-                <button class="btn btn-primary" style="flex:1; justify-content:center;" onclick="viewPDF('${publicUrl}')"><i class="fa-solid fa-eye"></i> Открыть PDF</button>
-                <a href="${publicUrl}" download class="btn btn-secondary" style="flex:1; justify-content:center;"><i class="fa-solid fa-download"></i> Скачать</a>
+                <button class="btn btn-primary" style="flex:1; justify-content:center;" onclick="viewPrivatePdf('${encodeURIComponent(doc.file_path)}')"><i class="fa-solid fa-eye"></i> Открыть PDF</button>
+                <button type="button" class="btn btn-secondary" style="flex:1; justify-content:center;" onclick="downloadPrivatePdf('${encodeURIComponent(doc.file_path)}')"><i class="fa-solid fa-download"></i> Скачать</button>
             </div>
         `;
         document.getElementById('action-detail-content').innerHTML = html;
