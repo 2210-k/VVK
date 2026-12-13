@@ -515,6 +515,20 @@
         const SUPABASE_URL = 'https://omnrekfdjurrfzrwfzzn.supabase.co';
         const SUPABASE_ANON_KEY = 'sb_publishable_v0z_8kT0ZmFH1uPiamR60w_vDNsIfKg';
         const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        async function getPrivateDocumentUrl(filePath) {
+            const { data, error } = await supabaseClient.storage.from('documents').createSignedUrl(filePath, 300);
+            if (error || !data?.signedUrl) throw new Error(error?.message || 'Не удалось получить ссылку на документ');
+            return data.signedUrl;
+        }
+
+        async function previewPrivateDoc(encodedPath) {
+            try {
+                await previewDoc(await getPrivateDocumentUrl(decodeURIComponent(encodedPath)));
+            } catch (error) {
+                alert('Не удалось открыть документ: ' + error.message);
+            }
+        }
         
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
 
@@ -937,7 +951,6 @@
             if(filtered.length === 0) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Нет документов</td></tr>';
 
             filtered.forEach(doc => {
-                const { data: { publicUrl } } = supabaseClient.storage.from('documents').getPublicUrl(doc.file_path);
                 const statusHtml = renderDocStatus(doc);
 
                 const btnRevoke = doc.status !== 'revoked' ? `<button class="btn-action btn-revoke" onclick="revokeDoc(${doc.id})">Аннулировать</button>` : '';
@@ -953,7 +966,7 @@
                         <td>${new Date(doc.created_at).toLocaleDateString()}</td>
                         <td>${statusHtml}</td>
                         <td>
-                            <button class="btn-action btn-view" onclick="previewDoc('${publicUrl}')">Просмотр</button>
+                            <button class="btn-action btn-view" onclick="previewPrivateDoc('${encodeURIComponent(doc.file_path)}')">Просмотр</button>
                             ${btnExpired}
                             ${btnRevoke}
                             <button class="btn-action btn-delete" onclick="deleteDoc(${doc.id}, '${doc.file_path}')">Удалить</button>
@@ -1182,7 +1195,6 @@
             }
 
             filtered.forEach(doc => {
-                const { data: { publicUrl } } = supabaseClient.storage.from('documents').getPublicUrl(doc.file_path);
                 const statusHtml = renderDocStatus(doc);
 
                 tbody.innerHTML += `
@@ -1192,7 +1204,7 @@
                         <td>${new Date(doc.created_at).toLocaleDateString()}</td>
                         <td>${statusHtml}</td>
                         <td>
-                            <button class="btn-action btn-view" onclick="previewDoc('${publicUrl}')">Просмотр</button>
+                            <button class="btn-action btn-view" onclick="previewPrivateDoc('${encodeURIComponent(doc.file_path)}')">Просмотр</button>
                         </td>
                     </tr>
                 `;
@@ -2294,8 +2306,7 @@
         async function findAndPreviewDocument(docNumber) {
             const { data: doc } = await supabaseClient.from('documents').select('file_path').eq('doc_number', docNumber).maybeSingle();
             if (!doc) return alert('Документ с номером ' + docNumber + ' не найден');
-            const { data: { publicUrl } } = supabaseClient.storage.from('documents').getPublicUrl(doc.file_path);
-            previewDoc(publicUrl);
+            await previewPrivateDoc(encodeURIComponent(doc.file_path));
         }
 
         async function deleteBankFine(fineId) {
