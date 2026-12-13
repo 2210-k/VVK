@@ -2055,11 +2055,13 @@
                             last_penalty_day: TODAY
                         }).eq('id', c.id);
 
+                        const creditReduction = Math.max(0, Number(c.remaining_amount) - currentRemaining);
+
                         await supabaseClient.from('bank_transactions').insert({
                             user_id: c.user_id,
                             amount: -totalDeduct,
                             type: 'credit_payment',
-                            description: `Просрочка по кредиту №${c.doc_number}: -${totalDeduct} 💵 с баланса, +${totalAdd} 💵 пени`,
+                            description: `Просрочка по кредиту №${c.doc_number}: -${totalDeduct} 💵 с баланса, +${totalAdd} 💵 пени, погашено по долгу: ${creditReduction}`,
                             game_day: TODAY
                         });
                     }
@@ -2084,10 +2086,16 @@
                 if (match) {
                     const { data: credit } = await supabaseClient.from('bank_credits').select('*').eq('doc_number', match[1]).maybeSingle();
                     if (credit) {
+                        const matchReduction = tx.description.match(/погашено по долгу:\s*(\d+(?:\.\d+)?)/i);
                         const matchDeduct = tx.description.match(/-(\d+)/);
-                        const times = (matchDeduct ? Number(matchDeduct[1]) : 500) / 500;
+                        const matchPenalty = tx.description.match(/\+(\d+)\s*💵\s*пени/i);
+                        const totalDeduct = matchDeduct ? Number(matchDeduct[1]) : 500;
+                        const totalPenalty = matchPenalty ? Number(matchPenalty[1]) : (totalDeduct / 500) * 200;
+                        const restoredDebt = matchReduction
+                            ? Number(matchReduction[1])
+                            : Math.max(0, totalDeduct - totalPenalty);
                         await supabaseClient.from('bank_credits').update({
-                            remaining_amount: Number(credit.remaining_amount) + (times * 300),
+                            remaining_amount: Number(credit.remaining_amount) + restoredDebt,
                             status: 'active',
                             last_penalty_day: null
                         }).eq('id', credit.id);
@@ -2321,7 +2329,15 @@
                 if (match) {
                     const { data: credit } = await supabaseClient.from('bank_credits').select('id, remaining_amount').eq('user_id', tx.user_id).eq('doc_number', match[1]).maybeSingle();
                     if (credit) {
-                        const newRem = Number(credit.remaining_amount) + Math.abs(Number(tx.amount));
+                        const matchReduction = (tx.description || '').match(/погашено по долгу:\s*(\d+(?:\.\d+)?)/i);
+                        const matchDeduct = (tx.description || '').match(/-(\d+)/);
+                        const matchPenalty = (tx.description || '').match(/\+(\d+)\s*💵\s*пени/i);
+                        const totalDeduct = matchDeduct ? Number(matchDeduct[1]) : Math.abs(Number(tx.amount));
+                        const totalPenalty = matchPenalty ? Number(matchPenalty[1]) : (totalDeduct / 500) * 200;
+                        const restoredDebt = matchReduction
+                            ? Number(matchReduction[1])
+                            : Math.max(0, totalDeduct - totalPenalty);
+                        const newRem = Number(credit.remaining_amount) + restoredDebt;
                         await supabaseClient.from('bank_credits').update({ remaining_amount: newRem, status: 'active' }).eq('id', credit.id);
                         await supabaseClient.from('documents').update({ status: 'active' }).eq('doc_number', match[1]);
                     }
