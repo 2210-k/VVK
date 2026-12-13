@@ -635,6 +635,35 @@
     const SUPABASE_ANON_KEY = 'sb_publishable_v0z_8kT0ZmFH1uPiamR60w_vDNsIfKg';
     const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    async function getPrivateDocumentUrl(filePath) {
+        const { data, error } = await supabaseClient.storage.from('documents').createSignedUrl(filePath, 300);
+        if (error || !data?.signedUrl) throw new Error(error?.message || 'Не удалось получить ссылку на документ');
+        return data.signedUrl;
+    }
+
+    async function previewPrivateDoc(encodedPath) {
+        try {
+            await previewDoc(await getPrivateDocumentUrl(decodeURIComponent(encodedPath)));
+        } catch (error) {
+            showToast('Не удалось открыть документ: ' + error.message);
+        }
+    }
+
+    async function downloadPrivateDoc(encodedPath) {
+        try {
+            const url = await getPrivateDocumentUrl(decodeURIComponent(encodedPath));
+            const link = document.createElement('a');
+            link.href = url;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        } catch (error) {
+            showToast('Не удалось скачать документ: ' + error.message);
+        }
+    }
+
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
 
     const state = {
@@ -860,14 +889,13 @@
             </div>`;
         } else {
             docs.forEach(d => {
-                const { data: { publicUrl } } = supabaseClient.storage.from('documents').getPublicUrl(d.file_path);
                 html += `
                     <div style="display:flex; justify-content:space-between; align-items:center; padding:12px; border:1px solid var(--border); border-radius:8px; margin-bottom:10px; background:var(--bg-card);">
                         <div>
                             <b style="color:var(--primary);">${d.document_type}</b>
                             <p style="margin:2px 0 0 0; font-size:12px; color:var(--text-muted);">№ ${d.doc_number}</p>
                         </div>
-                        <button class="btn-dl" onclick="previewDoc('${publicUrl}')">Просмотр PDF</button>
+                        <button class="btn-dl" onclick="previewPrivateDoc('${encodeURIComponent(d.file_path)}')">Просмотр PDF</button>
                     </div>
                 `;
             });
@@ -1140,32 +1168,9 @@
         const docNum = `0753${String(Math.floor(Math.random() * 999)).padStart(3, '0')}`;
         const endDay = globalCurrentDay + 50;
 
+        let uploadedFilePath = null;
+        let creditCreated = false;
         try {
-            const { data: creditData, error: creditErr } = await supabaseClient.from('bank_credits').insert({
-                user_id: state.currentUser.id,
-                doc_number: docNum,
-                amount: amount,
-                rate: rate,
-                total_due: totalDue,
-                remaining_amount: totalDue,
-                issue_day: globalCurrentDay,
-                end_day: endDay,
-                status: 'active'
-            }).select().single();
-
-            if (creditErr) throw new Error('Ошибка создания кредита: ' + creditErr.message);
-
-            const newBal = state.bankBalance + amount;
-            await supabaseClient.from('bank_accounts').upsert({ user_id: state.currentUser.id, balance: newBal });
-
-            await supabaseClient.from('bank_transactions').insert({
-                user_id: state.currentUser.id,
-                amount: amount,
-                type: 'credit_issue',
-                description: `Получение кредита №${docNum} (${rate}%)`,
-                game_day: globalCurrentDay
-            });
-
             const COORDS = {
                 date: { day: { xStart: 49, xEnd: 63, y: 667 }, month: { xStart: 72, xEnd: 133, y: 667 }, year: { xStart: 148, xEnd: 162, y: 667 } },
                 dayNum: { xStart: 177, xEnd: 194, y: 667 },
@@ -1235,21 +1240,20 @@
 
             const finalPdf = await pdfDoc.save();
             const blob = new Blob([finalPdf], { type: 'application/pdf' });
-            const fileName = `${Date.now()}_CREDIT_${docNum}.pdf`;
+            const fileName = `${state.currentUser.id}/${Date.now()}_CREDIT_${docNum}.pdf`;
 
             const { error: upErr } = await supabaseClient.storage.from('documents').upload(fileName, blob, { contentType: 'application/pdf' });
             if (upErr) throw new Error('Ошибка загрузки PDF: ' + upErr.message);
+            uploadedFilePath = fileName;
 
-            await supabaseClient.from('documents').insert({
-                patient_id: state.currentUser.id,
-                organization_id: 3,
-                doc_number: docNum,
-                document_type: 'Договор кредита',
-                file_path: fileName,
-                status: 'active',
-                is_read: false,
-                metadata: { credit_id: creditData.id, end_day: endDay }
+            const { error: issueError } = await supabaseClient.rpc('bank_issue_credit', {
+                p_amount: amount,
+                p_rate: rate,
+                p_doc_number: docNum,
+                p_file_path: fileName
             });
+            if (issueError) throw new Error('Ошибка оформления кредита: ' + issueError.message);
+            creditCreated = true;
 
             showToast(`Кредит №${docNum} успешно оформлен! Договор добавлен в документы.`);
             document.getElementById('loan-amount').value = '';
@@ -1258,6 +1262,9 @@
             await loadBankData(state.currentUser.id);
             await loadMyDocs(state.currentUser.id);
         } catch (err) {
+            if (uploadedFilePath && !creditCreated) {
+                try { await supabaseClient.storage.from('documents').remove([uploadedFilePath]); } catch (_) {}
+            }
             console.error(err);
             showToast('Ошибка: ' + err.message);
             btn.disabled = false;
@@ -1272,25 +1279,11 @@
 
     async function payFine(fineId) {
         const fine = state.bankFines.find(f => f.id === fineId);
-        if (state.bankBalance < fine.amount) return showToast('Недостаточно средств на балансе!');
+        if (!fine) return showToast('Штраф не найден');
+        if (state.bankBalance < Number(fine.amount)) return showToast('Недостаточно средств на балансе!');
 
-        const newBal = state.bankBalance - fine.amount;
-        
-        await supabaseClient.from('bank_accounts').upsert({ user_id: state.currentUser.id, balance: newBal });
-        await supabaseClient.from('bank_fines').update({ status: 'paid' }).eq('id', fineId);
-        
-        await supabaseClient.from('documents')
-            .update({ status: 'paid' })
-            .eq('doc_number', fine.doc_number)
-            .eq('document_type', 'Постановление об адм. правонарушении');
-        
-        await supabaseClient.from('bank_transactions').insert({
-            user_id: state.currentUser.id,
-            amount: -fine.amount,
-            type: 'fine_payment',
-            description: `Оплата штрафа №${fine.doc_number}`,
-            game_day: globalCurrentDay
-        });
+        const { error } = await supabaseClient.rpc('bank_pay_fine', { p_fine_id: fineId });
+        if (error) return showToast('Ошибка оплаты: ' + error.message);
 
         showToast(`Штраф №${fine.doc_number} оплачен`);
         await loadBankData(state.currentUser.id);
@@ -1305,43 +1298,22 @@
         if (!payAmt || payAmt <= 0) return showToast('Введите сумму для погашения');
         if (state.bankBalance < payAmt) return showToast('Недостаточно средств на балансе!');
 
-        const newBal = state.bankBalance - payAmt;
-        let newRem = credit.remaining_amount - payAmt;
-        if (newRem < 0) newRem = 0;
-        
-        const newStatus = newRem === 0 ? 'paid' : 'active';
-
-        await supabaseClient.from('bank_accounts').upsert({ user_id: state.currentUser.id, balance: newBal });
-        await supabaseClient.from('bank_credits').update({ remaining_amount: newRem, status: newStatus }).eq('id', creditId);
-        
-        if (newStatus === 'paid') {
-            await supabaseClient.from('documents')
-                .update({ status: 'paid' })
-                .eq('doc_number', credit.doc_number)
-                .eq('document_type', 'Договор кредита');
-        }
-        
-        await supabaseClient.from('bank_transactions').insert({
-            user_id: state.currentUser.id,
-            amount: -payAmt,
-            type: 'credit_payment',
-            description: `Погашение кредита №${credit.doc_number}`,
-            game_day: globalCurrentDay
+        const { error } = await supabaseClient.rpc('bank_repay_credit', {
+            p_credit_id: creditId,
+            p_amount: payAmt
         });
+        if (error) return showToast('Ошибка погашения: ' + error.message);
 
-        showToast(newStatus === 'paid' ? 'Кредит полностью погашен!' : 'Платёж принят!');
+        const fullyPaid = Number(credit.remaining_amount) <= payAmt;
+        showToast(fullyPaid ? 'Кредит полностью погашен!' : 'Платёж принят!');
         await loadBankData(state.currentUser.id);
-        if (newStatus === 'paid') await loadMyDocs(state.currentUser.id);
+        if (fullyPaid) await loadMyDocs(state.currentUser.id);
     }
 
     async function openTransferModal() {
-        const { data: citizens } = await supabaseClient
-            .from('profiles')
-            .select('id, last_name, first_name, patronymic')
-            .eq('role', 'patient')
-            .neq('id', state.currentUser.id)
-            .order('last_name');
-        
+        const { data: citizens, error } = await supabaseClient.rpc('get_citizen_directory');
+        if (error) return showToast('Не удалось загрузить список получателей: ' + error.message);
+
         transferCitizensCache = citizens || [];
         const sel = document.getElementById('transfer-recipient');
         sel.innerHTML = '<option value="">-- Выберите получателя --</option>';
@@ -1369,32 +1341,14 @@
         const recipient = transferCitizensCache.find(c => c.id === recipientId);
         if (!recipient) return showToast('Получатель не найден');
         
-        const newSenderBal = state.bankBalance - amount;
-        await supabaseClient.from('bank_accounts').upsert({ user_id: state.currentUser.id, balance: newSenderBal });
-        
-        const { data: recipientAcc } = await supabaseClient.from('bank_accounts').select('balance').eq('user_id', recipientId).maybeSingle();
-        const recipientBal = recipientAcc ? Number(recipientAcc.balance) : 0;
-        await supabaseClient.from('bank_accounts').upsert({ user_id: recipientId, balance: recipientBal + amount });
-        
-        const senderName = `${state.userProfile.last_name} ${state.userProfile.first_name}`.trim();
         const recipientName = `${recipient.last_name} ${recipient.first_name}`.trim();
-        
-        await supabaseClient.from('bank_transactions').insert({
-            user_id: state.currentUser.id,
-            amount: -amount,
-            type: 'transfer_out',
-            description: `Перевод для ${recipientName}: ${desc}`,
-            game_day: globalCurrentDay
+        const { error } = await supabaseClient.rpc('bank_transfer', {
+            p_recipient_id: recipientId,
+            p_amount: amount,
+            p_description: desc
         });
-        
-        await supabaseClient.from('bank_transactions').insert({
-            user_id: recipientId,
-            amount: amount,
-            type: 'transfer_in',
-            description: `Перевод от ${senderName}: ${desc}`,
-            game_day: globalCurrentDay
-        });
-        
+        if (error) return showToast('Ошибка перевода: ' + error.message);
+
         closeTransferModal();
         showToast(`Переведено ${amount} 💵 для ${recipientName}`);
         await loadBankData(state.currentUser.id);
@@ -1441,11 +1395,7 @@
             closeNotifications();
             return;
         }
-        const { error } = await supabaseClient
-            .from('documents')
-            .update({ is_read: true })
-            .eq('patient_id', state.currentUser.id)
-            .eq('is_read', false);
+        const { error } = await supabaseClient.rpc('mark_own_documents_read');
 
         if (error) {
             showToast('Ошибка: ' + error.message);
@@ -1522,7 +1472,6 @@
 
         const tbody = document.getElementById('home-recent-body');
         recent.forEach(doc => {
-            const { data: { publicUrl } } = supabaseClient.storage.from('documents').getPublicUrl(doc.file_path);
             const orgName = state.orgMap[doc.organization_id] || 'Архив';
             const date = new Date(doc.created_at).toLocaleDateString('ru-RU');
             const statusBadge = getDocStatusBadge(doc);
@@ -1534,7 +1483,7 @@
                     <td>${orgName}</td>
                     <td>${date}</td>
                     <td>
-                        <button class="btn-view" onclick="previewDoc('${publicUrl}')">👁️</button>
+                        <button class="btn-view" onclick="previewPrivateDoc('${encodeURIComponent(d.file_path)}')">👁️</button>
                     </td>
                 </tr>
             `;
@@ -1662,8 +1611,7 @@
         } else {
             tbody.innerHTML = '';
             pageItems.forEach(doc => {
-                const { data: { publicUrl } } = supabaseClient.storage.from('documents').getPublicUrl(doc.file_path);
-                const orgName = state.orgMap[doc.organization_id] || 'Архив';
+                    const orgName = state.orgMap[doc.organization_id] || 'Архив';
                 const date = new Date(doc.created_at).toLocaleDateString('ru-RU');
                 const statusBadge = getDocStatusBadge(doc);
 
@@ -1680,8 +1628,8 @@
                         <td>${date}</td>
                         <td>${statusBadge}</td>
                         <td>
-                            <button class="btn-view" onclick="previewDoc('${publicUrl}')">👁️</button>
-                            <a href="${publicUrl}" target="_blank" class="btn-dl">⬇️</a>
+                            <button class="btn-view" onclick="previewPrivateDoc('${encodeURIComponent(d.file_path)}')">👁️</button>
+                            <button type="button" class="btn-dl" onclick="downloadPrivateDoc('${encodeURIComponent(doc.file_path)}')">⬇️</button>
                         </td>
                     </tr>
                 `;
@@ -1928,7 +1876,6 @@
 
         const tbody = document.getElementById('specific-docs-body');
         filtered.forEach(doc => {
-            const { data: { publicUrl } } = supabaseClient.storage.from('documents').getPublicUrl(doc.file_path);
             const date = new Date(doc.created_at).toLocaleDateString('ru-RU');
             const statusBadge = getDocStatusBadge(doc);
 
@@ -1943,8 +1890,8 @@
                     <td>${date}</td>
                     <td>${statusBadge}</td>
                     <td>
-                        <button class="btn-view" onclick="previewDoc('${publicUrl}')">👁️</button>
-                        <a href="${publicUrl}" target="_blank" class="btn-dl">⬇️</a>
+                        <button class="btn-view" onclick="previewPrivateDoc('${encodeURIComponent(d.file_path)}')">👁️</button>
+                        <button type="button" class="btn-dl" onclick="downloadPrivateDoc('${encodeURIComponent(doc.file_path)}')">⬇️</button>
                     </td>
                 </tr>
             `;
