@@ -299,7 +299,7 @@
 
                     <div class="form-group">
                         <label>Марка / модель (начните вводить для поиска)</label>
-                        <input type="text" class="form-control" id="stop-vehicle-model" placeholder="Например: Lada Granta" required autocomplete="off">
+                        <input type="text" class="form-control" id="stop-vehicle-model" placeholder="Например: Lada Granta" required autocomplete="off" autocapitalize="off" spellcheck="false">
                         <div id="stop-vehicle-dropdown" class="autocomplete-dropdown"></div>
                     </div>
 
@@ -610,7 +610,7 @@
             const p = s.profiles || {};
             const fio = `${p.last_name || ''} ${p.first_name || ''}`.trim();
             const stopDocs = allDocs.filter(d => d.stop_id === s.id);
-            const actionCount = stopDocs.filter(d => d.document_type !== 'Протокол об остановке ТС').length;
+            const actionCount = stopDocs.filter(d => (d.document_type || '').includes('Постановление')).length;
             
             tbody.innerHTML += `
                 <tr onclick="openStopDetails(${s.id})">
@@ -673,7 +673,11 @@
         document.getElementById('stat-stops').textContent = allStops.length;
         let f = 0;
         allDocs.forEach(d => { if (d.document_type.includes('Постановление')) f++; });
-        document.getElementById('stat-actions').textContent = allDocs.filter(d => d.document_type !== 'Протокол об остановке ТС').length;
+        const processDocs = allDocs.filter(d =>
+            d.document_type === 'Протокол об остановке ТС' ||
+            (d.document_type || '').includes('Постановление')
+        );
+        document.getElementById('stat-actions').textContent = processDocs.length;
         document.getElementById('stat-fines').textContent = f;
     }
 
@@ -780,7 +784,13 @@
                     const div = document.createElement('div');
                     div.className = 'autocomplete-item';
                     div.textContent = v;
-                    div.onclick = () => { inp.value = v; dd.style.display = 'none'; };
+                    div.addEventListener('pointerdown', e => e.preventDefault());
+                    div.onclick = () => {
+                        inp.value = v;
+                        dd.style.display = 'none';
+                        inp.focus({ preventScroll: true });
+                        inp.setSelectionRange(inp.value.length, inp.value.length);
+                    };
                     dd.appendChild(div);
                 });
                 dd.style.display = 'block';
@@ -789,7 +799,7 @@
 
         inp.addEventListener('focus', () => { if (inp.value) inp.dispatchEvent(new Event('input')); });
         document.addEventListener('click', e => {
-            if (e.target !== inp && e.target !== dd) dd.style.display = 'none';
+            if (!inp.contains(e.target) && !dd.contains(e.target)) dd.style.display = 'none';
         });
     }
 
