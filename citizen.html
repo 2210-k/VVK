@@ -729,8 +729,13 @@
         const activeCategories = categories.filter(category =>
             category &&
             category.cat &&
+            category.status !== 'revoked' &&
+            category.revoked !== true &&
             Number.isFinite(Number(category.end_day)) &&
             Number(category.end_day) >= day
+        );
+        const revokedCategories = categories.filter(category =>
+            category && category.cat && (category.status === 'revoked' || category.revoked === true)
         );
 
         const hasStatus = typeof profile.driver_license_status === 'string' &&
@@ -745,6 +750,8 @@
         let statusText = 'Недействителен';
         if (profile.driver_license_status === 'revoked') {
             statusText = 'Аннулирован';
+        } else if (hasCategoryData && activeCategories.length === 0 && revokedCategories.length > 0) {
+            statusText = 'Категории аннулированы';
         } else if (profile.driver_license_status === 'expired' || (hasCategoryData && activeCategories.length === 0)) {
             statusText = 'Срок действия истёк';
         } else if (profile.driver_license_status === 'valid' && activeCategories.length > 0) {
