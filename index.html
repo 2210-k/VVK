@@ -1012,6 +1012,8 @@
 
             const activeByCategory = new Map();
             (sheets || []).forEach(sheet => {
+                // Категорию выдаёт только успешно сданный экзамен.
+                if (sheet.metadata?.issued !== true && sheet.metadata?.issued !== 'true') return;
                 const category = String(sheet.metadata?.category || '').trim().toUpperCase();
                 if (!category || revokedSet.has(category)) return;
                 const endDay = Number(sheet.metadata?.end_day) || null;
