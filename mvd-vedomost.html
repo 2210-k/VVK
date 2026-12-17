@@ -369,6 +369,7 @@
                     </select>
                 </div>
                 <div id="check-citizen-result" style="display:none;">
+                    <div id="check-citizen-driver-info" class="info-box" style="margin-bottom:20px;"></div>
                     <div class="citizen-info-grid">
                         <div class="list-group">
                             <h5><i class="fa-solid fa-car"></i> Транспортные средства</h5>
@@ -711,6 +712,23 @@
         const res = document.getElementById('check-citizen-result');
         res.style.display = 'block';
 
+        const citizen = allCitizens.find(person => String(person.id) === String(pid));
+        const driverInfo = document.getElementById('check-citizen-driver-info');
+        if (citizen) {
+            const fullName = `${citizen.last_name || ''} ${citizen.first_name || ''} ${citizen.patronymic || ''}`.trim();
+            driverInfo.innerHTML = `
+                <h4 style="font-size:13px; color:var(--text-muted); margin-bottom:14px; text-transform:uppercase;">Сведения о гражданине</h4>
+                <div class="info-row"><span class="info-label">ФИО</span><span class="info-value">${escapeHtml(fullName || '—')}</span></div>
+                <div class="info-row"><span class="info-label">Дата рождения</span><span class="info-value">${citizen.dob ? new Date(citizen.dob).toLocaleDateString('ru-RU') : '—'}</span></div>
+                <div class="info-row"><span class="info-label">Паспорт</span><span class="info-value">${escapeHtml(`${citizen.pass_series || ''} ${citizen.pass_number || ''}`.trim() || '—')}</span></div>
+                <div class="info-row"><span class="info-label">Вод. удостоверение</span><span class="info-value">${escapeHtml(citizen.driver_license || '—')}</span></div>
+                <div style="font-size:13px; margin-top:10px;"><span class="info-label">Статус ВУ и категории: </span><b id="probit-dl-status"></b></div>
+            `;
+            renderDriverLicenseStatus(citizen, 'probit-dl-status');
+        } else {
+            driverInfo.textContent = 'Сведения о гражданине не найдены';
+        }
+
         const vList = document.getElementById('check-vehicles-list');
         const vDocs = allVehicles.filter(v => v.patient_id === pid);
         vList.innerHTML = vDocs.length 
@@ -920,6 +938,7 @@
                             <div class="info-row"><span class="info-label">Дата рождения</span><span class="info-value">${p.dob ? new Date(p.dob).toLocaleDateString() : '—'}</span></div>
                             <div class="info-row"><span class="info-label">Паспорт</span><span class="info-value">${p.pass_series || ''} ${p.pass_number || ''}</span></div>
                             <div class="info-row"><span class="info-label">Вод. удостоверение</span><span class="info-value">${p.driver_license || '—'}</span></div>
+                            <div style="font-size:13px; margin-top:10px;"><span class="info-label">Статус ВУ и категории: </span><b id="stop-dl-status"></b></div>
                         </div>
                         <div class="info-box">
                             <h4><i class="fa-solid fa-car"></i> Сведения о ТС</h4>
@@ -986,6 +1005,83 @@
         `;
 
         document.getElementById('detail-stop-content').innerHTML = html;
+        renderDriverLicenseStatus(p, 'stop-dl-status');
+    }
+
+    // Единый формат статуса ВУ для проверки гражданина и карточки остановки.
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, char => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[char]);
+    }
+
+    function getDriverLicenseStatusText(profile) {
+        if (!profile) return 'Сведения недоступны';
+
+        let categories = profile.driver_categories;
+        if (typeof categories === 'string') {
+            try { categories = JSON.parse(categories); }
+            catch (e) { categories = []; }
+        }
+        if (!Array.isArray(categories)) categories = [];
+
+        // Поддержка старого формата хранения одной категории.
+        if (!categories.length && profile.driver_license_category) {
+            categories = [{
+                cat: profile.driver_license_category,
+                end_day: profile.driver_license_end_day
+            }];
+        }
+
+        const day = Number(globalCurrentDay) || 1;
+        const activeCategories = categories.filter(category =>
+            category &&
+            category.cat &&
+            Number.isFinite(Number(category.end_day)) &&
+            Number(category.end_day) >= day
+        );
+        const hasStatus = typeof profile.driver_license_status === 'string' &&
+            profile.driver_license_status.trim() !== '';
+        const hasCategoryData = categories.length > 0;
+
+        if (!hasStatus && !hasCategoryData) return 'Статус и категории не указаны';
+
+        let statusText = 'Недействителен';
+        if (profile.driver_license_status === 'revoked') {
+            statusText = 'Аннулирован';
+        } else if (profile.driver_license_status === 'expired' ||
+                   (hasCategoryData && activeCategories.length === 0)) {
+            statusText = 'Срок действия истёк';
+        } else if (profile.driver_license_status === 'valid' && activeCategories.length > 0) {
+            statusText = 'Действителен';
+        } else if (profile.driver_license_status === 'invalid') {
+            statusText = 'Недействителен';
+        } else if (!hasCategoryData && hasStatus) {
+            const labels = {
+                valid: 'Действителен',
+                invalid: 'Недействителен',
+                revoked: 'Аннулирован',
+                expired: 'Срок действия истёк'
+            };
+            statusText = labels[profile.driver_license_status] || profile.driver_license_status;
+        }
+
+        const categoryText = activeCategories.length
+            ? activeCategories
+                .slice()
+                .sort((a, b) => String(a.cat).localeCompare(String(b.cat)))
+                .map(category => `${category.cat} (до ${category.end_day} дня)`)
+                .join(', ')
+            : (hasCategoryData ? 'нет действующих категорий' : 'категории не указаны');
+
+        return `${statusText} · Категории: ${categoryText}`;
+    }
+
+    function renderDriverLicenseStatus(profile, elementId) {
+        const element = document.getElementById(elementId);
+        if (!element) return;
+        element.textContent = getDriverLicenseStatusText(profile);
+        element.style.color = profile?.driver_license_status === 'valid' ? 'var(--success)' : 'var(--danger)';
     }
 
     function addAction(url) {
