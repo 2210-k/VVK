@@ -976,10 +976,94 @@
             });
         }
 
+        // Синхронизация категорий ВУ с экзаменационными листами.
+        // Если лист истёк, аннулирован или удалён, его категория убирается,
+        // но остаётся, если есть другой действующий экзаменационный лист на неё.
+        async function syncExamSheetCategory(doc) {
+            if (!doc || doc.document_type !== 'Экзаменационный лист' || !doc.patient_id) return;
+
+            const category = String(doc.metadata?.category || '').trim().toUpperCase();
+            if (!category) return;
+
+            const { data: activeSheets, error: sheetsError } = await supabaseClient
+                .from('documents')
+                .select('metadata')
+                .eq('patient_id', doc.patient_id)
+                .eq('document_type', 'Экзаменационный лист')
+                .eq('status', 'active');
+
+            if (sheetsError) throw sheetsError;
+
+            const hasAnotherActiveSheet = (activeSheets || []).some(sheet =>
+                String(sheet.metadata?.category || '').trim().toUpperCase() === category
+            );
+
+            // Если категория подтверждена другим действующим листом — не трогаем её.
+            if (hasAnotherActiveSheet) return;
+
+            const { data: profile, error: profileError } = await supabaseClient
+                .from('profiles')
+                .select('driver_categories')
+                .eq('id', doc.patient_id)
+                .single();
+
+            if (profileError) throw profileError;
+
+            let categories = profile?.driver_categories;
+            if (typeof categories === 'string') {
+                try { categories = JSON.parse(categories); } catch (e) { categories = []; }
+            }
+            if (!Array.isArray(categories)) categories = [];
+
+            const updatedCategories = categories.filter(item =>
+                !item || String(item.cat || '').trim().toUpperCase() !== category
+            );
+            if (updatedCategories.length === categories.length) return;
+
+            const day = Number(globalCurrentDay) || 1;
+            const activeCategories = updatedCategories.filter(item =>
+                item && item.cat &&
+                item.status !== 'revoked' && item.revoked !== true &&
+                Number(item.end_day) >= day
+            );
+            const maxEnd = activeCategories.length
+                ? Math.max(...activeCategories.map(item => Number(item.end_day)))
+                : null;
+
+            const { error: updateError } = await supabaseClient
+                .from('profiles')
+                .update({
+                    driver_categories: updatedCategories,
+                    driver_license_status: activeCategories.length ? 'valid' : 'invalid',
+                    driver_license_category: activeCategories.length
+                        ? activeCategories.map(item => item.cat).join(', ')
+                        : null,
+                    driver_license_end_day: maxEnd
+                })
+                .eq('id', doc.patient_id);
+
+            if (updateError) throw updateError;
+        }
+
+        async function getDocumentForCategorySync(docId) {
+            const { data, error } = await supabaseClient
+                .from('documents')
+                .select('id, patient_id, document_type, metadata, status')
+                .eq('id', docId)
+                .maybeSingle();
+            if (error) throw error;
+            return data;
+        }
+
         async function toggleExpired(docId, newStatus) {
+            const docForSync = await getDocumentForCategorySync(docId);
             const { error } = await supabaseClient.from('documents').update({ status: newStatus }).eq('id', docId);
             if (error) alert("Ошибка: " + error.message);
             else {
+                if (newStatus !== 'active') {
+                    try { await syncExamSheetCategory(docForSync); }
+                    catch (syncError) { console.error('Ошибка синхронизации категории ВУ:', syncError); alert('Статус документа изменён, но категорию ВУ обновить не удалось: ' + syncError.message); }
+                }
                 if (currentState.view === 'org') loadOrgDocs();
                 else loadAllDocs();
             }
@@ -1053,9 +1137,12 @@
             if (!confirm("Аннулировать документ?\n\nСвязанный штраф/кредит будет ОТМЕНЁН в банке.\nПри аннулировании кредита выданная сумма спишется с баланса.")) return;
 
             await cleanupRelatedForDocument(docId, 'revoke');
+            const docForSync = await getDocumentForCategorySync(docId);
             const { error } = await supabaseClient.from('documents').update({ status: 'revoked' }).eq('id', docId);
 
             if (error) { alert("Ошибка: " + error.message); return; }
+            try { await syncExamSheetCategory(docForSync); }
+            catch (syncError) { console.error('Ошибка синхронизации категории ВУ:', syncError); alert('Документ аннулирован, но категорию ВУ обновить не удалось: ' + syncError.message); }
 
             if (currentState.view === 'org') await loadOrgDocs();
             else if (currentState.view === 'all_docs') await loadAllDocs();
@@ -1067,10 +1154,13 @@
             if (!confirm("Удалить документ навсегда?\n\nСвязанный штраф/кредит будет УДАЛЁН из банка.\nПри удалении кредита выданная сумма спишется с баланса.")) return;
 
             await cleanupRelatedForDocument(docId, 'delete');
+            const docForSync = await getDocumentForCategorySync(docId);
             try { await supabaseClient.storage.from('documents').remove([filePath]); } catch (e) {}
             const { error } = await supabaseClient.from('documents').delete().eq('id', docId);
 
             if (error) { alert("Ошибка: " + error.message); return; }
+            try { await syncExamSheetCategory(docForSync); }
+            catch (syncError) { console.error('Ошибка синхронизации категории ВУ:', syncError); alert('Документ удалён, но категорию ВУ обновить не удалось: ' + syncError.message); }
 
             if (currentState.view === 'org') await loadOrgDocs();
             else if (currentState.view === 'all_docs') await loadAllDocs();
