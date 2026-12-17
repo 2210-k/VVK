@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Экзаменационный лист МВД</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+    <style>
+        :root { --primary:#1e3a8a; --success:#10b981; --danger:#ef4444; --bg:#f3f4f6; }
+        body { font-family:sans-serif; background:var(--bg); margin:0; padding:20px; color:#1e293b; }
+        .container { max-width:900px; margin:0 auto; background:#fff; padding:25px; border-radius:12px; box-shadow:0 4px 15px rgba(0,0,0,.08); }
+        h1 { margin:0 0 20px; color:var(--primary); font-size:22px; }
+        .row { display:grid; grid-template-columns:1fr 1fr; gap:15px; margin-bottom:15px; }
+        .field { display:flex; flex-direction:column; }
+        .field label { font-size:13px; font-weight:bold; margin-bottom:5px; color:#475569; }
+        .field input, .field select { padding:10px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px; }
+        .field .hint { font-size:11px; color:#64748b; margin-top:4px; }
+        .citizen-info { background:#eef5ff; padding:12px; border-radius:8px; margin-bottom:15px; font-size:13px; line-height:1.5; }
+        .btns { display:flex; gap:12px; margin-top:20px; }
+        button { flex:1; padding:12px; border:none; border-radius:8px; font-weight:bold; font-size:15px; cursor:pointer; }
+        .btn-save { background:var(--success); color:#fff; }
+        .btn-back { background:#64748b; color:#fff; flex:0.4; }
+        .checks { display:flex; flex-wrap:wrap; gap:15px; margin-bottom:15px; }
+        .checks label { display:flex; align-items:center; gap:6px; font-size:14px; cursor:pointer; }
+        .summary { background:#f8fafc; border:1px solid #e2e8f0; padding:12px; border-radius:8px; margin-top:15px; font-size:14px; line-height:1.6; }
+        .badge { padding:3px 8px; border-radius:6px; font-size:12px; font-weight:bold; }
+        .badge-ok { background:#dcfce7; color:#166534; }
+        .badge-fail { background:#fee2e2; color:#991b1b; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🚔 Экзаменационный лист МВД</h1>
+
+    <div class="field" style="margin-bottom:15px;">
+        <label>Гражданин (поиск по ФИО)</label>
+        <input type="text" id="citizen-search" placeholder="Начните вводить ФИО..." autocomplete="off">
+        <select id="citizen-select" size="1" style="margin-top:6px;"></select>
+        <div class="citizen-info" id="citizen-info">Гражданин не выбран</div>
+    </div>
+
+    <div class="row">
+        <div class="field">
+            <label>Категория ТС</label>
+            <select id="category">
+                <option value="A">A</option>
+                <option value="A1">A1</option>
+                <option value="M">M</option>
+                <option value="B">B</option>
+                <option value="B1">B1</option>
+                <option value="C">C</option>
+                <option value="D">D</option>
+            </select>
+        </div>
+        <div class="field">
+            <label>Реальная дата заполнения</label>
+            <input type="date" id="real-date">
+        </div>
+    </div>
+
+    <div class="checks">
+        <label><input type="checkbox" id="is-retake"> Пересдача (влияет на стоимость)</label>
+        <label><input type="checkbox" id="has-promo" onchange="recalc()"> Есть промокод</label>
+        <input type="number" id="promo-percent" min="0" max="100" value="0" style="width:80px;" onchange="recalc()"> %
+    </div>
+
+    <div class="row">
+        <div class="field">
+            <label>Ошибок в теории (0–20)</label>
+            <input type="number" id="theory-errors" min="0" max="20" value="0" oninput="recalc()">
+            <span class="hint">Не более 4 — сдал, 5+ — не сдал</span>
+        </div>
+        <div class="field">
+            <label>Грубых ошибок в практике (0–20)</label>
+            <input type="number" id="gross-errors" min="0" max="20" value="0" oninput="recalc()">
+            <span class="hint">Не более 3 — сдал, 4+ — не сдал</span>
+        </div>
+    </div>
+
+    <div class="field" style="margin-bottom:15px;">
+        <label><input type="checkbox" id="has-critical" onchange="recalc()"> Критические ошибки в практике</label>
+        <input type="text" id="critical-articles" placeholder="Статьи через запятую: 3.6.2, 4.1.1, 5.1.1, 5.1.2, 5.2" style="margin-top:6px;">
+        <span class="hint">Доступные статьи: 3.6.2, 4.1.1, 5.1.1, 5.1.2, 5.2</span>
+    </div>
+
+    <div class="field" style="margin-bottom:15px;">
+        <label>Номер дня (дата выдачи ВУ)</label>
+        <input type="number" id="issue-game-day" min="1" value="1" oninput="recalc()">
+    </div>
+
+    <div class="summary" id="summary"></div>
+
+    <div class="btns">
+        <button class="btn-back" onclick="window.location.href='mvd-vedomost.html'">← Назад</button>
+        <button class="btn-save" id="btn-generate" onclick="generatePDF()">Сгенерировать PDF</button>
+    </div>
+</div>
+
+<script>
+    const SUPABASE_URL = 'https://omnrekfdjurrfzrwfzzn.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_v0z_8kT0ZmFH1uPiamR60w_vDNsIfKg';
+    const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const CATEGORY_PRICES = {
+        A:  [1000, 2000],
+        A1: [800, 1500],
+        M:  [500, 1000],
+        B:  [3000, 4000],
+        B1: [2000, 3000],
+        C:  [4000, 5000],
+        D:  [3500, 4500]
+    };
+
+    const MONTHS = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+
+    // Координаты под A4 Landscape (841.89 x 595.28). Точка (0,0) — левый нижний угол.
+    const COORDS = {
+        docNum:         { xStart: 336, xEnd: 380, y: 351 },
+        firstName:      { x: 38, y: 330 },
+        patronymic:     { x: 338, y: 330 },
+        passSeries:     { xStart: 138, xEnd: 166, y: 318 },
+        passNumber:     { xStart: 178, xEnd: 223, y: 618 },
+        category:       { xStart: 480, xEnd: 525, y: 318 },
+
+        theoryErrors:   { xStart: 156, xEnd: 184, y: 253 },
+        theoryPassBox:  { x: 130, y: 243 },
+        theoryFailBox:  { x: 161, y: 243 },
+
+        critAbsentBox:  { x: 304, y: 264 },
+        critPresentBox: { x: 358, y: 264 },
+        critArticles:   { xStart: 453, xEnd: 565, y: 264 },
+
+        grossErrors:    { xStart: 509, xEnd: 549, y: 252 },
+        practPassBox:   { x: 414, y: 242 },
+        practFailBox:   { x: 445, y: 242 },
+
+        issueBox:       { x: 20, y: 210 },
+        refuseBox:      { x: 20, y: 198 },
+        refuseReason:   { xStart: 261, xEnd: 565, y: 197 },
+
+        barcode:        { x: 23, y: 133, width: 135, height: 32 },
+
+        fillDay:        { xStart: 276, xEnd: 290, y: 154 },
+        fillMonth:      { xStart: 296, xEnd: 336, y: 154 },
+        fillYear:       { xStart: 348, xEnd: 361, y: 154 },
+        fillGameDay:    { xStart: 393, xEnd: 411, y: 154 },
+
+        issueDay:       { xStart: 393, xEnd: 407, y: 132 },
+        issueMonth:     { xStart: 414, xEnd: 453, y: 132 },
+        issueYear:      { xStart: 466, xEnd: 478, y: 132 },
+        issueGameDay:   { xStart: 511, xEnd: 529, y: 132 },
+
+        validityDays:   { xStart: 398, xEnd: 439, y: 120 },
+        validUntil:     { xStart: 21, xEnd: 146, y: 32 },
+
+        baseCost:       { xStart: 292, xEnd: 333, y: 55 },
+        promoNoBox:     { x: 249, y: 45 },
+        promoYesBox:    { x: 273, y: 45 },
+        promoPercent:   { xStart: 303, xEnd: 342, y: 45 },
+        finalCost:      { xStart: 328, xEnd: 367, y: 33 },
+
+        qrCode:         { x: 512, y: 49, width: 62, height: 62 }
+    };
+
+    let allCitizens = [];
+    let selectedCitizen = null;
+    let globalCurrentDay = 1;
+
+    async function init() {
+        document.getElementById('real-date').value = new Date().toISOString().split('T')[0];
+
+        const { data: dayData } = await supabaseClient.from('app_settings').select('current_day').eq('id', 1).maybeSingle();
+        if (dayData) globalCurrentDay = dayData.current_day;
+        document.getElementById('issue-game-day').value = globalCurrentDay;
+
+        const { data: profiles } = await supabaseClient.from('profiles').select('*').eq('role', 'patient').order('last_name');
+        allCitizens = profiles || [];
+        populateSelect(allCitizens);
+        recalc();
+    }
+
+    function populateSelect(list) {
+        const sel = document.getElementById('citizen-select');
+        sel.innerHTML = '<option value="">— Выберите гражданина —</option>';
+        list.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p.id;
+            opt.textContent = `${p.last_name || ''} ${p.first_name || ''} ${p.patronymic || ''}`.trim();
+            sel.appendChild(opt);
+        });
+    }
+
+    document.getElementById('citizen-search').addEventListener('input', (e) => {
+        const q = e.target.value.toLowerCase();
+        const filtered = allCitizens.filter(p => `${p.last_name} ${p.first_name} ${p.patronymic || ''}`.toLowerCase().includes(q));
+        populateSelect(filtered);
+    });
+
+    document.getElementById('citizen-select').addEventListener('change', (e) => {
+        selectedCitizen = allCitizens.find(p => p.id === e.target.value) || null;
+        renderCitizenInfo();
+        recalc();
+    });
+
+    function getActiveCategories(p) {
+        if (!p) return [];
+        let arr = [];
+        if (Array.isArray(p.driver_categories)) arr = p.driver_categories;
+        else if (typeof p.driver_categories === 'string') {
+            try { arr = JSON.parse(p.driver_categories); } catch(e) { arr = []; }
+        }
+        const day = Number(globalCurrentDay);
+        return arr.filter(c => c && c.cat && Number(c.end_day) >= day);
+    }
+
+    function renderCitizenInfo() {
+        const box = document.getElementById('citizen-info');
+        if (!selectedCitizen) { box.textContent = 'Гражданин не выбран'; return; }
+        const p = selectedCitizen;
+        const active = getActiveCategories(p);
+        const statusText = p.driver_license_status === 'valid' ? 'Действителен' : 'Недействителен';
+        const catsText = active.length ? active.map(c => `${c.cat} (до ${c.end_day} дня)`).join(', ') : 'нет активных';
+        box.innerHTML = `
+            <b>ФИО:</b> ${p.last_name || ''} ${p.first_name || ''} ${p.patronymic || ''}<br>
+            <b>Паспорт:</b> ${p.pass_series || '—'} ${p.pass_number || '—'}<br>
+            <b>ВУ №:</b> ${p.driver_license || '—'} | <b>Статус:</b> ${statusText}<br>
+            <b>Активные категории:</b> ${catsText}
+        `;
+    }
+
+    function getCalc() {
+        const theoryErrors = Math.max(0, parseInt(document.getElementById('theory-errors').value) || 0);
+        const grossErrors = Math.max(0, parseInt(document.getElementById('gross-errors').value) || 0);
+        const hasCritical = document.getElementById('has-critical').checked;
+        const category = document.getElementById('category').value;
+        const isRetake = document.getElementById('is-retake').checked;
+        const hasPromo = document.getElementById('has-promo').checked;
+        const promoPercent = hasPromo ? Math.max(0, Math.min(100, parseFloat(document.getElementById('promo-percent').value) || 0)) : 0;
+        const issueGameDay = Math.max(1, parseInt(document.getElementById('issue-game-day').value) || 1);
+
+        const theoryPass = theoryErrors <= 4;
+        const practicalPass = !hasCritical && grossErrors <= 3;
+        const issued = theoryPass && practicalPass;
+
+        let validityDays = 0;
+        if (issued) {
+            validityDays = Math.max(1, 30 - (theoryErrors * 2) - (grossErrors * 2));
+        }
+        const validUntilDay = issued ? (issueGameDay + validityDays) : 0;
+
+        const basePrice = CATEGORY_PRICES[category][isRetake ? 1 : 0];
+        const finalPrice = Math.round(basePrice * (1 - promoPercent / 100));
+
+        return {
+            theoryErrors, grossErrors, hasCritical, category, isRetake,
+            hasPromo, promoPercent, issueGameDay,
+            theoryPass, practicalPass, issued,
+            validityDays, validUntilDay, basePrice, finalPrice
+        };
+    }
+
+    function recalc() {
+        const r = getCalc();
+        const summary = document.getElementById('summary');
+        summary.innerHTML = `
+            Теория: ${r.theoryPass ? '<span class="badge badge-ok">СДАЛ</span>' : '<span class="badge badge-fail">НЕ СДАЛ</span>'} (ошибок: ${r.theoryErrors})<br>
+            Практика: ${r.practicalPass ? '<span class="badge badge-ok">СДАЛ</span>' : '<span class="badge badge-fail">НЕ СДАЛ</span>'} (грубых: ${r.grossErrors}, критические: ${r.hasCritical ? 'есть' : 'нет'})<br>
+            Решение: ${r.issued ? '<b style="color:#166534;">ВЫДАТЬ ВУ</b>' : '<b style="color:#991b1b;">НЕ ВЫДАВАТЬ (ошибки в экзамене)</b>'}<br>
+            ${r.issued ? `Срок действия: <b>${r.validityDays} дн.</b>, действительно до <b>${r.validUntilDay} дня</b><br>` : ''}
+            Стоимость: <b>${r.basePrice} 💵</b> ${r.hasPromo ? `→ со скидкой ${r.promoPercent}%: <b>${r.finalPrice} 💵</b>` : ''}
+        `;
+    }
+
+    function drawCross(page, x, y, size = 8) {
+        page.drawLine({ start: { x: x - size/2, y: y - size/2 }, end: { x: x + size/2, y: y + size/2 }, thickness: 1.2, color: PDFLib.rgb(0,0,0) });
+        page.drawLine({ start: { x: x - size/2, y: y + size/2 }, end: { x: x + size/2, y: y - size/2 }, thickness: 1.2, color: PDFLib.rgb(0,0,0) });
+    }
+
+    function drawCentered(page, text, xStart, xEnd, y, options) {
+        if (!text) return;
+        const w = options.font.widthOfTextAtSize(text, options.size);
+        page.drawText(String(text), { ...options, x: xStart + ((xEnd - xStart) - w) / 2, y });
+    }
+
+    async function generatePDF() {
+        if (!selectedCitizen) return alert('Выберите гражданина!');
+        const r = getCalc();
+        const p = selectedCitizen;
+
+        // Проверка: нельзя сдавать повторно на действующую категорию
+        const activeCats = getActiveCategories(p);
+        const conflict = activeCats.find(c => c.cat === r.category);
+        if (conflict) {
+            return alert(`У гражданина уже есть действующая категория ${r.category} до ${conflict.end_day} дня! Повторная сдача невозможна.`);
+        }
+
+        const btn = document.getElementById('btn-generate');
+        btn.disabled = true;
+        btn.textContent = 'Генерация...';
+
+        try {
+            const docNum = '0102' + String(Math.floor(Math.random() * 999)).padStart(3, '0');
+            const pdfBytes = await fetch('./exam_list_template.pdf').then(res => {
+                if (!res.ok) throw new Error('exam_list_template.pdf не найден в корне');
+                return res.arrayBuffer();
+            });
+
+            const pdfDoc = await PDFLib.PDFDocument.load(pdfBytes);
+            pdfDoc.registerFontkit(fontkit);
+            const fontUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/fonts/Roboto/Roboto-Regular.ttf';
+            const fontBytes = await fetch(fontUrl).then(res => res.arrayBuffer());
+            const customFont = await pdfDoc.embedFont(fontBytes);
+
+            const page = pdfDoc.getPages()[0];
+            const opt10 = { size: 10, font: customFont, color: PDFLib.rgb(0,0,0) };
+            const opt12 = { size: 12, font: customFont, color: PDFLib.rgb(0,0,0) };
+            const opt13 = { size: 13, font: customFont, color: PDFLib.rgb(0,0,0) };
+
+            // 1. Номер
+            drawCentered(page, docNum, COORDS.docNum.xStart, COORDS.docNum.xEnd, COORDS.docNum.y, opt12);
+            // 2. Имя / Отчество
+            page.drawText(p.first_name || '', { x: COORDS.firstName.x, y: COORDS.firstName.y, ...opt10 });
+            page.drawText(p.patronymic || '', { x: COORDS.patronymic.x, y: COORDS.patronymic.y, ...opt10 });
+            // 3-4. Паспорт
+            drawCentered(page, p.pass_series || '—', COORDS.passSeries.xStart, COORDS.passSeries.xEnd, COORDS.passSeries.y, opt10);
+            drawCentered(page, p.pass_number || '—', COORDS.passNumber.xStart, COORDS.passNumber.xEnd, COORDS.passNumber.y, opt10);
+            // 5. Категория
+            drawCentered(page, r.category, COORDS.category.xStart, COORDS.category.xEnd, COORDS.category.y, opt12);
+
+            // 6-8. Теория
+            drawCentered(page, String(r.theoryErrors), COORDS.theoryErrors.xStart, COORDS.theoryErrors.xEnd, COORDS.theoryErrors.y, opt10);
+            if (r.theoryPass) drawCross(page, COORDS.theoryPassBox.x, COORDS.theoryPassBox.y, 10);
+            else drawCross(page, COORDS.theoryFailBox.x, COORDS.theoryFailBox.y, 10);
+
+            // 9. Критические ошибки
+            if (r.hasCritical) {
+                drawCross(page, COORDS.critPresentBox.x, COORDS.critPresentBox.y, 10);
+                const articles = document.getElementById('critical-articles').value.trim();
+                drawCentered(page, articles, COORDS.critArticles.xStart, COORDS.critArticles.xEnd, COORDS.critArticles.y, opt10);
+            } else {
+                drawCross(page, COORDS.critAbsentBox.x, COORDS.critAbsentBox.y, 10);
+            }
+
+            // 10-11. Практика
+            drawCentered(page, String(r.grossErrors), COORDS.grossErrors.xStart, COORDS.grossErrors.xEnd, COORDS.grossErrors.y, opt10);
+            if (r.practicalPass) drawCross(page, COORDS.practPassBox.x, COORDS.practPassBox.y, 10);
+            else drawCross(page, COORDS.practFailBox.x, COORDS.practFailBox.y, 10);
+
+            // 12. Решение комиссии
+            if (r.issued) {
+                drawCross(page, COORDS.issueBox.x, COORDS.issueBox.y, 10);
+            } else {
+                drawCross(page, COORDS.refuseBox.x, COORDS.refuseBox.y, 10);
+                drawCentered(page, 'ошибки в экзамене', COORDS.refuseReason.xStart, COORDS.refuseReason.xEnd, COORDS.refuseReason.y, opt10);
+            }
+
+            // 13. Штрихкод
+            const bcCanvas = document.createElement('canvas');
+            JsBarcode(bcCanvas, docNum, { format: "CODE128", width: 2, height: 50, displayValue: false, margin: 0 });
+            const bcBytes = await fetch(bcCanvas.toDataURL("image/png")).then(res => res.arrayBuffer());
+            const bcImg = await pdfDoc.embedPng(bcBytes);
+            page.drawImage(bcImg, { x: COORDS.barcode.x, y: COORDS.barcode.y, width: COORDS.barcode.width, height: COORDS.barcode.height });
+
+            // 14. Даты
+            const realDateStr = document.getElementById('real-date').value;
+            const realDate = realDateStr ? new Date(realDateStr) : new Date();
+            const dDay = String(realDate.getDate()).padStart(2, '0');
+            const dMonth = MONTHS[realDate.getMonth()];
+            const dYear = String(realDate.getFullYear()).slice(-2);
+
+            drawCentered(page, dDay, COORDS.fillDay.xStart, COORDS.fillDay.xEnd, COORDS.fillDay.y, opt10);
+            drawCentered(page, dMonth, COORDS.fillMonth.xStart, COORDS.fillMonth.xEnd, COORDS.fillMonth.y, opt10);
+            drawCentered(page, dYear, COORDS.fillYear.xStart, COORDS.fillYear.xEnd, COORDS.fillYear.y, opt10);
+            drawCentered(page, String(r.issueGameDay), COORDS.fillGameDay.xStart, COORDS.fillGameDay.xEnd, COORDS.fillGameDay.y, opt10);
+
+            if (r.issued) {
+                drawCentered(page, dDay, COORDS.issueDay.xStart, COORDS.issueDay.xEnd, COORDS.issueDay.y, opt10);
+                drawCentered(page, dMonth, COORDS.issueMonth.xStart, COORDS.issueMonth.xEnd, COORDS.issueMonth.y, opt10);
+                drawCentered(page, dYear, COORDS.issueYear.xStart, COORDS.issueYear.xEnd, COORDS.issueYear.y, opt10);
+                drawCentered(page, String(r.issueGameDay), COORDS.issueGameDay.xStart, COORDS.issueGameDay.xEnd, COORDS.issueGameDay.y, opt10);
+
+                drawCentered(page, String(r.validityDays), COORDS.validityDays.xStart, COORDS.validityDays.xEnd, COORDS.validityDays.y, opt10);
+                // 15. Действительно до (13 шрифт)
+                drawCentered(page, `${r.validUntilDay} дня`, COORDS.validUntil.xStart, COORDS.validUntil.xEnd, COORDS.validUntil.y, opt13);
+            }
+
+            // 16. Стоимость
+            drawCentered(page, String(r.basePrice), COORDS.baseCost.xStart, COORDS.baseCost.xEnd, COORDS.baseCost.y, opt10);
+            if (r.hasPromo) {
+                drawCross(page, COORDS.promoYesBox.x, COORDS.promoYesBox.y, 9);
+                drawCentered(page, String(r.promoPercent), COORDS.promoPercent.xStart, COORDS.promoPercent.xEnd, COORDS.promoPercent.y, opt10);
+            } else {
+                drawCross(page, COORDS.promoNoBox.x, COORDS.promoNoBox.y, 9);
+            }
+            drawCentered(page, String(r.finalPrice), COORDS.finalCost.xStart, COORDS.finalCost.xEnd, COORDS.finalCost.y, opt12);
+
+            // 17. QR
+            const qrText = `ЭКЗАМЕНАЦИОННЫЙ ЛИСТ № ${docNum}\nГражданин: ${p.last_name || ''} ${p.first_name || ''} ${p.patronymic || ''}\nКатегория: ${r.category}\nТеория: ${r.theoryPass ? 'СДАЛ' : 'НЕ СДАЛ'} (ошибок ${r.theoryErrors})\nПрактика: ${r.practicalPass ? 'СДАЛ' : 'НЕ СДАЛ'} (грубых ${r.grossErrors}, крит.: ${r.hasCritical ? 'да' : 'нет'})\nРешение: ${r.issued ? 'ВЫДАТЬ' : 'НЕ ВЫДАВАТЬ'}\nСрок: ${r.validityDays} дн., до ${r.validUntilDay} дня`;
+            const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(qrText)}`;
+            const qrRes = await fetch(qrUrl);
+            if (qrRes.ok) {
+                const qrBytes = await qrRes.arrayBuffer();
+                const qrImg = await pdfDoc.embedPng(qrBytes);
+                page.drawImage(qrImg, { x: COORDS.qrCode.x, y: COORDS.qrCode.y, width: COORDS.qrCode.width, height: COORDS.qrCode.height });
+            }
+
+            const finalPdf = await pdfDoc.save();
+            const blob = new Blob([finalPdf], { type: 'application/pdf' });
+            const fileName = `${Date.now()}_EXAM_${docNum}.pdf`;
+
+            const { error: upErr } = await supabaseClient.storage.from('documents').upload(fileName, blob, { contentType: 'application/pdf' });
+            if (upErr) throw new Error('Ошибка загрузки PDF: ' + upErr.message);
+
+            await supabaseClient.from('documents').insert({
+                patient_id: p.id,
+                organization_id: 2,
+                doc_number: docNum,
+                document_type: 'Экзаменационный лист',
+                file_path: fileName,
+                status: r.issued ? 'active' : 'revoked',
+                is_read: false,
+                metadata: {
+                    category: r.category,
+                    issued: r.issued,
+                    validity_days: r.validityDays,
+                    end_day: r.issued ? r.validUntilDay : null,
+                    base_price: r.basePrice,
+                    final_price: r.finalPrice
+                }
+            });
+
+            // Если сдал — обновляем профиль (добавляем категорию)
+            if (r.issued) {
+                let cats = Array.isArray(p.driver_categories) ? [...p.driver_categories] : [];
+                // Удаляем старую запись по этой категории, если была истекшая
+                cats = cats.filter(c => c.cat !== r.category);
+                cats.push({ cat: r.category, end_day: r.validUntilDay });
+
+                const activeNow = cats.filter(c => Number(c.end_day) >= Number(globalCurrentDay));
+                const maxEnd = Math.max(...cats.map(c => Number(c.end_day) || 0));
+
+                await supabaseClient.from('profiles').update({
+                    driver_categories: cats,
+                    driver_license_status: 'valid',
+                    driver_license_category: activeNow.map(c => c.cat).join(', '),
+                    driver_license_end_day: maxEnd
+                }).eq('id', p.id);
+            }
+
+            alert('Экзаменационный лист сгенерирован и сохранён!');
+            if (r.issued) alert(`Водительское удостоверение обновлено: категория ${r.category} до ${r.validUntilDay} дня.`);
+        } catch (e) {
+            console.error(e);
+            alert('Ошибка: ' + e.message + '\nПроверьте, что exam_list_template.pdf лежит в корне.');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Сгенерировать PDF';
+        }
+    }
+
+    init();
+</script>
+</body>
+</html>
