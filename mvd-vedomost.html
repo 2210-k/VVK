@@ -1087,7 +1087,9 @@
         const element = document.getElementById(elementId);
         if (!element) return;
         element.textContent = getDriverLicenseStatusText(profile);
-        element.style.color = profile?.driver_license_status === 'valid' ? 'var(--success)' : 'var(--danger)';
+        element.style.color = (activeCategories.length > 0 && profile?.driver_license_status === 'valid')
+            ? 'var(--success)'
+            : 'var(--danger)';
     }
 
     function addAction(url) {
