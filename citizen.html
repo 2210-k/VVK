@@ -766,6 +766,9 @@
             : (hasCategoryData ? 'нет действующих категорий' : 'категории не указаны');
 
         el.textContent = `${statusText} · Категории: ${categoryText}`;
+        el.style.color = (activeCategories.length > 0 && profile.driver_license_status === 'valid')
+            ? 'var(--success)'
+            : 'var(--danger)';
     }
 
     function applyTheme() {
