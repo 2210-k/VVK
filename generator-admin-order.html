@@ -413,7 +413,60 @@
     let currentPdfBlob = null;
     let allCitizensCache = [];
     let currentArticle = null;
-    let activeVehicleDocs = []; 
+    let activeVehicleDocs = [];
+
+    // Категория определяется по фактически выбранной модели ТС из справочника.
+    function getVehicleLicenseCategory(model) {
+        const name = String(model || '').trim().toLowerCase();
+        if (!name) return null;
+        if (name.includes('велосипед')) return null;
+        if (name.includes('курьерский скутер') || name.includes('honda dio') || name.includes('wels 200cc evo')) return 'M';
+        if (name.includes('can-am spyder')) return 'B1';
+        if (name.includes('yamaha mt-03') || name.includes('honda cb300r')) return 'A1';
+        if (name.includes('yamaha yzf-r1') || name.includes('harley-davidson') || name.includes('honda gold wing')) return 'A';
+        if (name.includes('паз-3205') || name.includes('sprinter (пасс)')) return 'D';
+        if (name.includes('газ-') || name.includes('камаз') || name.includes('pegeot boxer') ||
+            name.includes('volkswagen lt') || name.includes('sprinter (груз)')) return 'C';
+        // Остальные автомобили из списка генератора относятся к категории B.
+        return 'B';
+    }
+
+    async function revokeVehicleCategoryForCitizen(citizenId, vehicleModel, gameDay, docNumber) {
+        const categoryCode = getVehicleLicenseCategory(vehicleModel);
+        if (!categoryCode || !citizenId) return { skipped: true, categoryCode };
+
+        const { data: profile, error: profileError } = await supabaseClient
+            .from('profiles')
+            .select('driver_categories')
+            .eq('id', citizenId)
+            .single();
+        if (profileError) throw new Error('Не удалось загрузить категории ВУ: ' + profileError.message);
+
+        let categories = profile && profile.driver_categories;
+        if (typeof categories === 'string') {
+            try { categories = JSON.parse(categories); } catch (e) { categories = []; }
+        }
+        if (!Array.isArray(categories)) categories = [];
+
+        const day = Number(gameDay) || 1;
+        let changed = false;
+        const updatedCategories = categories.map(item => {
+            if (!item || String(item.cat || '').trim().toUpperCase() !== categoryCode) return item;
+            if (item.status === 'revoked' || item.revoked === true) return item;
+            if (Number.isFinite(Number(item.end_day)) && Number(item.end_day) < day) return item;
+            changed = true;
+            return { ...item, status: 'revoked', revoked: true, revoked_day: day, revoked_by_document: String(docNumber || '') };
+        });
+
+        if (!changed) return { skipped: true, categoryCode, reason: 'Категория не найдена среди действующих категорий' };
+
+        const { error: updateError } = await supabaseClient
+            .from('profiles')
+            .update({ driver_categories: updatedCategories })
+            .eq('id', citizenId);
+        if (updateError) throw new Error('Не удалось аннулировать категорию ' + categoryCode + ': ' + updateError.message);
+        return { changed: true, categoryCode };
+    } 
 
     function initDates() {
         const today = new Date();
@@ -477,7 +530,7 @@
     async function loadCitizens() {
         const { data } = await supabaseClient
             .from('profiles')
-            .select('id, last_name, first_name, patronymic, dob, address, pass_series, pass_number, driver_license')
+            .select('id, last_name, first_name, patronymic, dob, address, pass_series, pass_number, driver_license, driver_categories')
             .eq('role', 'patient')
             .order('last_name');
         if (!data) return;
@@ -864,15 +917,29 @@
             const urlParams = new URLSearchParams(window.location.search);
             const urlStopId = urlParams.get('stop_id');
 
-            await supabaseClient.from('documents').insert({
+            const { error: documentInsertError } = await supabaseClient.from('documents').insert({
                 patient_id: actualCitizenId,
                 organization_id: currentOrgId,
                 doc_number: docNumber,
-                document_type: 'Постановление об административном правонарушении', // Оставь как было в твоем файле!
+                document_type: 'Постановление об административном правонарушении',
                 file_path: fileName,
                 status: 'active',
-                stop_id: urlStopId ? parseInt(urlStopId) : null // <--- ДОБАВИТЬ ВОТ ЭТУ СТРОКУ
+                stop_id: urlStopId ? parseInt(urlStopId) : null
             });
+            if (documentInsertError) throw documentInsertError;
+
+            // Лишаем только категорию, соответствующую выбранному ТС.
+            if (cbDep.checked && actualCitizenId) {
+                const deprivationResult = await revokeVehicleCategoryForCitizen(
+                    actualCitizenId, getVal('vehicleModel'), dayNumberVal, docNumber
+                );
+                if (deprivationResult.changed) {
+                    console.info('Аннулирована категория ВУ:', deprivationResult.categoryCode);
+                } else if (deprivationResult.categoryCode) {
+                    alert('Постановление сохранено, но действующая категория ' +
+                        deprivationResult.categoryCode + ' у гражданина не найдена.');
+                }
+            }
 
             // === ДОБАВЛЕНИЕ ШТРАФА В БАНК ===
             if (cbFine.checked && actualCitizenId) {
