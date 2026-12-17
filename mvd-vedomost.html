@@ -1039,8 +1039,7 @@
             category.cat &&
             category.status !== 'revoked' &&
             category.revoked !== true &&
-            Number.isFinite(Number(category.end_day)) &&
-            Number(category.end_day) >= day
+            true
         );
         const revokedCategories = categories.filter(category =>
             category && category.cat && (category.status === 'revoked' || category.revoked === true)
