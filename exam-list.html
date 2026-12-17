@@ -311,7 +311,7 @@
         }
         const day = parseInt(document.getElementById('dayNumber').value) || globalCurrentDay;
         const cats = getCitizenCategories(p);
-        const active = cats.filter(c => c && c.cat && Number(c.end_day) >= day);
+        const active = cats.filter(c => c && c.cat && c.status !== 'revoked' && c.revoked !== true && Number(c.end_day) >= day);
         const catsText = active.length
             ? active.map(c => `${c.cat} (до ${c.end_day} дня)`).join(', ')
             : 'нет активных';
@@ -428,7 +428,7 @@
 
         // Проверка: нельзя сдавать повторно на действующую категорию
         const cats = getCitizenCategories(citizen);
-        const activeConflict = cats.find(c => c && c.cat === r.category && Number(c.end_day) >= dayNum);
+        const activeConflict = cats.find(c => c && c.cat === r.category && c.status !== 'revoked' && c.revoked !== true && Number(c.end_day) >= dayNum);
         if (activeConflict) {
             return alert(`У гражданина уже есть действующая категория ${r.category} до ${activeConflict.end_day} дня! Повторная сдача невозможна.`);
         }
