@@ -417,6 +417,68 @@
         link.click();
     });
 
+    // Пересчёт ВУ по всем действующим экзаменационным листам гражданина.
+    // Срок end_day отображается, но сам по себе не меняет статус категории.
+    async function syncExamSheetCategory(patientId) {
+        const { data: sheets, error: sheetsError } = await supabaseClient
+            .from('documents')
+            .select('metadata, status')
+            .eq('patient_id', patientId)
+            .eq('document_type', 'Экзаменационный лист')
+            .eq('status', 'active');
+        if (sheetsError) throw new Error('Не удалось загрузить экзаменационные листы: ' + sheetsError.message);
+
+        const { data: profile, error: profileError } = await supabaseClient
+            .from('profiles')
+            .select('driver_categories')
+            .eq('id', patientId)
+            .single();
+        if (profileError) throw new Error('Не удалось загрузить профиль гражданина: ' + profileError.message);
+
+        let oldCategories = profile?.driver_categories;
+        if (typeof oldCategories === 'string') {
+            try { oldCategories = JSON.parse(oldCategories); } catch (e) { oldCategories = []; }
+        }
+        if (!Array.isArray(oldCategories)) oldCategories = [];
+
+        const revokedCategories = oldCategories.filter(item =>
+            item && item.cat && (item.status === 'revoked' || item.revoked === true)
+        );
+        const revokedSet = new Set(revokedCategories.map(item => String(item.cat).trim().toUpperCase()));
+        const activeByCategory = new Map();
+
+        (sheets || []).forEach(sheet => {
+            const metadata = sheet.metadata || {};
+            if (metadata.issued !== true && metadata.issued !== 'true') return;
+            const category = String(metadata.category || '').trim().toUpperCase();
+            if (!category || revokedSet.has(category)) return;
+            const endDay = Number(metadata.end_day) || null;
+            const previous = activeByCategory.get(category);
+            if (!previous || Number(endDay || 0) > Number(previous.end_day || 0)) {
+                activeByCategory.set(category, { cat: category, end_day: endDay });
+            }
+        });
+
+        const validCategories = Array.from(activeByCategory.values());
+        const updatedCategories = [...revokedCategories, ...validCategories];
+        const maxEnd = validCategories.length
+            ? Math.max(...validCategories.map(item => Number(item.end_day) || 0))
+            : null;
+
+        const { error: updateError } = await supabaseClient
+            .from('profiles')
+            .update({
+                driver_categories: updatedCategories,
+                driver_license_status: validCategories.length ? 'valid' : 'invalid',
+                driver_license_category: validCategories.length
+                    ? validCategories.map(item => item.cat).join(', ')
+                    : null,
+                driver_license_end_day: maxEnd || null
+            })
+            .eq('id', patientId);
+        if (updateError) throw new Error('Не удалось обновить категории ВУ: ' + updateError.message);
+    }
+
     document.getElementById('examForm').addEventListener('submit', async e => {
         e.preventDefault();
 
@@ -544,9 +606,12 @@
             currentPdfBlob = new Blob([pdfBytes], { type: 'application/pdf' });
 
             const fileName = `${Date.now()}_EXAM_${docNumber}.pdf`;
-            await supabaseClient.storage.from('documents').upload(fileName, currentPdfBlob, { contentType: 'application/pdf' });
+            const { error: uploadError } = await supabaseClient.storage
+                .from('documents')
+                .upload(fileName, currentPdfBlob, { contentType: 'application/pdf' });
+            if (uploadError) throw new Error('Ошибка загрузки PDF: ' + uploadError.message);
 
-            await supabaseClient.from('documents').insert({
+            const { error: insertError } = await supabaseClient.from('documents').insert({
                 patient_id: citizen.id,
                 organization_id: currentOrgId,
                 doc_number: docNumber,
@@ -567,26 +632,9 @@
                     final_price: r.finalPrice
                 }
             });
+            if (insertError) throw new Error('Не удалось сохранить экзаменационный лист: ' + insertError.message);
 
-            // Обновление профиля при положительном решении
-            if (r.issued) {
-                const fresh = await supabaseClient.from('profiles').select('*').eq('id', citizen.id).single();
-                if (fresh.data) {
-                    let catsArr = getCitizenCategories(fresh.data);
-                    catsArr = catsArr.filter(c => c && c.cat !== r.category);
-                    catsArr.push({ cat: r.category, end_day: r.validUntilDay });
-
-                    const activeCats = catsArr.filter(c => c && c.cat && Number(c.end_day) >= dayNum);
-                    const maxEnd = activeCats.length ? Math.max(...activeCats.map(c => Number(c.end_day))) : null;
-
-                    await supabaseClient.from('profiles').update({
-                        driver_categories: catsArr,
-                        driver_license_status: activeCats.length > 0 ? 'valid' : 'invalid',
-                        driver_license_category: activeCats.length ? activeCats.map(c => c.cat).join(', ') : null,
-                        driver_license_end_day: maxEnd
-                    }).eq('id', citizen.id);
-                }
-            }
+            await syncExamSheetCategory(citizen.id);
 
             const fileUrl = URL.createObjectURL(currentPdfBlob);
             document.getElementById('pdf-preview-frame').src = fileUrl + '#' + Date.now();
