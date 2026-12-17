@@ -976,30 +976,19 @@
             });
         }
 
-        // Синхронизация категорий ВУ с экзаменационными листами.
-        // Если лист истёк, аннулирован или удалён, его категория убирается,
-        // но остаётся, если есть другой действующий экзаменационный лист на неё.
+        // Категории ВУ синхронизируются с экзаменационными листами.
+        // Активный лист возвращает категорию, истёкший/аннулированный/удалённый — убирает.
         async function syncExamSheetCategory(doc) {
             if (!doc || doc.document_type !== 'Экзаменационный лист' || !doc.patient_id) return;
 
-            const category = String(doc.metadata?.category || '').trim().toUpperCase();
-            if (!category) return;
-
-            const { data: activeSheets, error: sheetsError } = await supabaseClient
+            const { data: sheets, error: sheetsError } = await supabaseClient
                 .from('documents')
-                .select('metadata')
+                .select('metadata, status')
                 .eq('patient_id', doc.patient_id)
                 .eq('document_type', 'Экзаменационный лист')
                 .eq('status', 'active');
 
             if (sheetsError) throw sheetsError;
-
-            const hasAnotherActiveSheet = (activeSheets || []).some(sheet =>
-                String(sheet.metadata?.category || '').trim().toUpperCase() === category
-            );
-
-            // Если категория подтверждена другим действующим листом — не трогаем её.
-            if (hasAnotherActiveSheet) return;
 
             const { data: profile, error: profileError } = await supabaseClient
                 .from('profiles')
@@ -1009,36 +998,53 @@
 
             if (profileError) throw profileError;
 
-            let categories = profile?.driver_categories;
-            if (typeof categories === 'string') {
-                try { categories = JSON.parse(categories); } catch (e) { categories = []; }
+            let oldCategories = profile?.driver_categories;
+            if (typeof oldCategories === 'string') {
+                try { oldCategories = JSON.parse(oldCategories); } catch (e) { oldCategories = []; }
             }
-            if (!Array.isArray(categories)) categories = [];
+            if (!Array.isArray(oldCategories)) oldCategories = [];
 
-            const updatedCategories = categories.filter(item =>
-                !item || String(item.cat || '').trim().toUpperCase() !== category
+            // Не снимаем отдельное лишение, оформленное административным постановлением.
+            const revokedCategories = oldCategories.filter(item =>
+                item && item.cat && (item.status === 'revoked' || item.revoked === true)
             );
-            if (updatedCategories.length === categories.length) return;
+            const revokedSet = new Set(revokedCategories.map(item => String(item.cat).trim().toUpperCase()));
+
+            const activeByCategory = new Map();
+            (sheets || []).forEach(sheet => {
+                const category = String(sheet.metadata?.category || '').trim().toUpperCase();
+                if (!category || revokedSet.has(category)) return;
+                const endDay = Number(sheet.metadata?.end_day) || null;
+                const previous = activeByCategory.get(category);
+                if (!previous || Number(endDay || 0) > Number(previous.end_day || 0)) {
+                    activeByCategory.set(category, { cat: category, end_day: endDay });
+                }
+            });
+
+            const updatedCategories = [
+                ...revokedCategories,
+                ...Array.from(activeByCategory.values())
+            ];
 
             const day = Number(globalCurrentDay) || 1;
-            const activeCategories = updatedCategories.filter(item =>
+            const validCategories = updatedCategories.filter(item =>
                 item && item.cat &&
                 item.status !== 'revoked' && item.revoked !== true &&
-                Number(item.end_day) >= day
+                (item.end_day == null || Number(item.end_day) >= day)
             );
-            const maxEnd = activeCategories.length
-                ? Math.max(...activeCategories.map(item => Number(item.end_day)))
+            const maxEnd = validCategories.length
+                ? Math.max(...validCategories.map(item => Number(item.end_day) || 0))
                 : null;
 
             const { error: updateError } = await supabaseClient
                 .from('profiles')
                 .update({
                     driver_categories: updatedCategories,
-                    driver_license_status: activeCategories.length ? 'valid' : 'invalid',
-                    driver_license_category: activeCategories.length
-                        ? activeCategories.map(item => item.cat).join(', ')
+                    driver_license_status: validCategories.length ? 'valid' : 'invalid',
+                    driver_license_category: validCategories.length
+                        ? validCategories.map(item => item.cat).join(', ')
                         : null,
-                    driver_license_end_day: maxEnd
+                    driver_license_end_day: maxEnd || null
                 })
                 .eq('id', doc.patient_id);
 
@@ -1060,10 +1066,8 @@
             const { error } = await supabaseClient.from('documents').update({ status: newStatus }).eq('id', docId);
             if (error) alert("Ошибка: " + error.message);
             else {
-                if (newStatus !== 'active') {
-                    try { await syncExamSheetCategory(docForSync); }
-                    catch (syncError) { console.error('Ошибка синхронизации категории ВУ:', syncError); alert('Статус документа изменён, но категорию ВУ обновить не удалось: ' + syncError.message); }
-                }
+                try { await syncExamSheetCategory(docForSync); }
+                catch (syncError) { console.error('Ошибка синхронизации категории ВУ:', syncError); alert('Статус документа изменён, но категорию ВУ обновить не удалось: ' + syncError.message); }
                 if (currentState.view === 'org') loadOrgDocs();
                 else loadAllDocs();
             }
