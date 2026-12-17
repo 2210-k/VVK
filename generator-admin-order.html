@@ -420,6 +420,7 @@
         const name = String(model || '').trim().toLowerCase();
         if (!name) return null;
         if (name.includes('велосипед')) return null;
+        if (!VEHICLES.some(vehicle => vehicle.toLowerCase() === name)) return null;
         if (name.includes('курьерский скутер') || name.includes('honda dio') || name.includes('wels 200cc evo')) return 'M';
         if (name.includes('can-am spyder')) return 'B1';
         if (name.includes('yamaha mt-03') || name.includes('honda cb300r')) return 'A1';
