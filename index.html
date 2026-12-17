@@ -1029,8 +1029,7 @@
             const day = Number(globalCurrentDay) || 1;
             const validCategories = updatedCategories.filter(item =>
                 item && item.cat &&
-                item.status !== 'revoked' && item.revoked !== true &&
-                (item.end_day == null || Number(item.end_day) >= day)
+                item.status !== 'revoked' && item.revoked !== true
             );
             const maxEnd = validCategories.length
                 ? Math.max(...validCategories.map(item => Number(item.end_day) || 0))
