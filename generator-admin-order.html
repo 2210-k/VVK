@@ -454,19 +454,39 @@
         const updatedCategories = categories.map(item => {
             if (!item || String(item.cat || '').trim().toUpperCase() !== categoryCode) return item;
             if (item.status === 'revoked' || item.revoked === true) return item;
-            if (Number.isFinite(Number(item.end_day)) && Number(item.end_day) < day) return item;
             changed = true;
             return { ...item, status: 'revoked', revoked: true, revoked_day: day, revoked_by_document: String(docNumber || '') };
         });
 
         if (!changed) return { skipped: true, categoryCode, reason: 'Категория не найдена среди действующих категорий' };
 
+        // Аннулируем именно действующие экзаменационные листы лишаемой категории.
+        const { data: examSheets, error: sheetsError } = await supabaseClient
+            .from('documents')
+            .select('id, metadata')
+            .eq('patient_id', citizenId)
+            .eq('document_type', 'Экзаменационный лист')
+            .eq('status', 'active');
+        if (sheetsError) throw new Error('Не удалось найти экзаменационные листы: ' + sheetsError.message);
+
+        const matchingSheets = (examSheets || []).filter(sheet =>
+            String(sheet.metadata && sheet.metadata.category || '').trim().toUpperCase() === categoryCode
+        );
+
+        if (matchingSheets.length) {
+            const { error: sheetUpdateError } = await supabaseClient
+                .from('documents')
+                .update({ status: 'revoked' })
+                .in('id', matchingSheets.map(sheet => sheet.id));
+            if (sheetUpdateError) throw new Error('Не удалось аннулировать экзаменационный лист категории ' + categoryCode + ': ' + sheetUpdateError.message);
+        }
+
         const { error: updateError } = await supabaseClient
             .from('profiles')
             .update({ driver_categories: updatedCategories })
             .eq('id', citizenId);
         if (updateError) throw new Error('Не удалось аннулировать категорию ' + categoryCode + ': ' + updateError.message);
-        return { changed: true, categoryCode };
+        return { changed: true, categoryCode, examSheetsRevoked: matchingSheets.length };
     } 
 
     function initDates() {
