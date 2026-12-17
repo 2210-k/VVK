@@ -564,6 +564,7 @@
                         <div class="profile-row"><div class="profile-label">Адрес</div><div class="profile-value" id="prof-address">—</div></div>
                         <div class="profile-row"><div class="profile-label">Паспорт</div><div class="profile-value" id="prof-passport">—</div></div>
                         <div class="profile-row"><div class="profile-label">№ В/У</div><div class="profile-value" id="prof-driver-license">—</div></div>
+                        <div class="profile-row"><div class="profile-label">Статус ВУ и категории</div><div class="profile-value" id="prof-driver-license-status">Загрузка...</div></div>
                     </div>
                 </div>
             </div>
@@ -707,6 +708,60 @@
         } catch (e) { console.log(e); }
     }
 
+    // Отображение статуса водительского удостоверения с учётом игрового дня.
+    function renderDriverLicenseInfo(profile) {
+        const el = document.getElementById('prof-driver-license-status');
+        if (!el) return;
+
+        if (!profile) {
+            el.textContent = 'Сведения недоступны';
+            return;
+        }
+
+        let categories = profile.driver_categories;
+        if (typeof categories === 'string') {
+            try { categories = JSON.parse(categories); }
+            catch (e) { categories = []; }
+        }
+        if (!Array.isArray(categories)) categories = [];
+
+        const day = Number(globalCurrentDay) || 1;
+        const activeCategories = categories.filter(category =>
+            category &&
+            category.cat &&
+            Number.isFinite(Number(category.end_day)) &&
+            Number(category.end_day) >= day
+        );
+
+        const hasStatus = typeof profile.driver_license_status === 'string' &&
+            profile.driver_license_status.trim() !== '';
+        const hasCategoryData = Array.isArray(categories) && categories.length > 0;
+
+        if (!hasStatus && !hasCategoryData) {
+            el.textContent = 'Статус и категории не указаны';
+            return;
+        }
+
+        let statusText = 'Недействителен';
+        if (profile.driver_license_status === 'revoked') {
+            statusText = 'Аннулирован';
+        } else if (profile.driver_license_status === 'expired' || (hasCategoryData && activeCategories.length === 0)) {
+            statusText = 'Срок действия истёк';
+        } else if (profile.driver_license_status === 'valid' && activeCategories.length > 0) {
+            statusText = 'Действителен';
+        } else if (profile.driver_license_status === 'invalid') {
+            statusText = 'Недействителен';
+        } else if (!hasCategoryData && hasStatus) {
+            statusText = profile.driver_license_status;
+        }
+
+        const categoryText = activeCategories.length
+            ? activeCategories.map(category => `${category.cat} (до ${category.end_day} дня)`).join(', ')
+            : (hasCategoryData ? 'нет действующих категорий' : 'категории не указаны');
+
+        el.textContent = `${statusText} · Категории: ${categoryText}`;
+    }
+
     function applyTheme() {
         document.documentElement.setAttribute('data-theme', state.theme);
         document.getElementById('theme-btn').textContent = state.theme === 'dark' ? '☀️' : '🌙';
@@ -779,6 +834,7 @@
             document.getElementById('dashboard-screen').style.display = 'block';
             
             await loadGlobalDay();
+            renderDriverLicenseInfo(profile);
             await loadMyDocs(session.user.id);
             await loadTrRecords(session.user.id);
             await loadBankData(session.user.id);
