@@ -783,7 +783,19 @@
         document.getElementById('stop-color').value = '';
         document.getElementById('stop-plate').value = '';
 
+        const select = document.getElementById('stop-vehicle-doc-select');
+        select.innerHTML = '<option value="">-- Выберите действительный документ --</option>';
         if (!pid) return;
+
+        allVehicles
+            .filter(doc => doc.patient_id === pid && getVehicleDocumentStatus(doc) === 'Действителен')
+            .forEach(doc => {
+                const citizen = allCitizens.find(person => person.id === doc.patient_id);
+                const fio = citizen ? `${citizen.last_name || ''} ${citizen.first_name || ''}`.trim() : 'Гражданин';
+                const vehicleName = doc.metadata?.vehicle_name || 'ТС';
+                const plate = doc.metadata?.plate || 'Без госномера';
+                select.add(new Option(`${doc.document_type} № ${doc.doc_number} · ${vehicleName} · ${plate} · ${fio}`, doc.doc_number));
+            });
     }
 
     // АВТОЗАПОЛНЕНИЕ ПРИ ВЫБОРЕ ДОКУМЕНТА ИЗ БАЗЫ
@@ -1215,20 +1227,7 @@
 
     // Запуск
     init().then(() => {
-        // Заполняем выпадающий список машин после загрузки данных
-        const sel = document.getElementById('stop-vehicle-doc-select');
-        sel.innerHTML = '<option value="">-- Загрузка или ручной ввод --</option>';
-        allVehicles.filter(doc => getVehicleDocumentStatus(doc) === 'Действителен').forEach(doc => {
-            let fio = 'В архиве';
-            if (doc.patient_id) {
-                const c = allCitizens.find(x => x.id === doc.patient_id);
-                if (c) fio = `${c.first_name} ${c.patronymic || ''}`.trim();
-            }
-            const vName = doc.metadata?.vehicle_name ? ` - ${doc.metadata.vehicle_name}` : '';
-            const plate = doc.metadata?.plate ? ` · ${doc.metadata.plate}` : '';
-            const label = `${doc.doc_number} (${fio})${vName}${plate}`;
-            sel.add(new Option(label, doc.doc_number));
-        });
+        onPatientSelect();
         initVehicleAutocomplete();
     });
 </script>
