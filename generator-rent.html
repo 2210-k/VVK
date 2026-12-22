@@ -380,8 +380,7 @@
         const { data: activeDocs } = await supabaseClient
             .from('documents')
             .select('metadata')
-            .eq('document_type', 'Договор аренды ТС')
-            .eq('status', 'active');
+            .in('document_type', ['Договор аренды ТС', 'Паспорт ТС']);
             
         const usedPlates = activeDocs ? activeDocs.map(d => d.metadata?.plate).filter(Boolean) : [];
         
