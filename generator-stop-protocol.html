@@ -488,7 +488,11 @@
                 metadata: { game_day: parseInt(getVal('dayNumber')) }
             });
 
-            await supabaseClient.from('mvd_stops').update({ status: 'closed' }).eq('id', currentStop.id);
+            const { error: closeStopError } = await supabaseClient
+                .from('mvd_stops')
+                .update({ status: 'closed' })
+                .eq('id', currentStop.id);
+            if (closeStopError) throw closeStopError;
 
             const fileUrl = URL.createObjectURL(currentPdfBlob);
             document.getElementById('pdf-preview-frame').src = fileUrl + '#' + Date.now();
