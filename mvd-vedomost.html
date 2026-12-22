@@ -740,12 +740,13 @@
         vList.innerHTML = vDocs.length
             ? vDocs.map(v => {
                 const status = getVehicleDocumentStatus(v);
+                const policy = getVehicleInsuranceDocument(v);
                 const insuranceStatus = getVehicleInsuranceStatus(v);
                 return `<div class="list-item" style="display:block; padding:10px 0;">
                     <div style="display:flex;justify-content:space-between;gap:8px;"><span><b>${escapeHtml(v.metadata?.vehicle_name || v.document_type)}</b><br><small>№ ${escapeHtml(v.doc_number || '—')}</small></span><b>${escapeHtml(v.metadata?.plate || '—')}</b></div>
                     <div style="font-size:11px;margin-top:5px;color:${status === 'Действителен' ? 'var(--success)' : 'var(--danger)'};">Документ: ${escapeHtml(status)}</div>
                     <div style="font-size:11px;color:${insuranceStatus === 'Действителен' || insuranceStatus === 'Не требуется' ? 'var(--success)' : 'var(--danger)'};">ОСАГО: ${escapeHtml(insuranceStatus)}</div>
-                    ${allOsago.find(policy => policy.metadata?.vehicle_document_id === String(v.id) || policy.metadata?.vehicle_doc_number === v.doc_number) ? `<button class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="openActionDetail(${allOsago.find(policy => policy.metadata?.vehicle_document_id === String(v.id) || policy.metadata?.vehicle_doc_number === v.doc_number).id})">Открыть полис ОСАГО</button>` : ''}
+                    ${policy ? `<button class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="openActionDetail(${policy.id})">Открыть полис ОСАГО</button>` : ''}
                     <button class="btn btn-secondary btn-sm" style="margin-top:7px;" onclick="openActionDetail(${v.id})">Открыть документ ТС</button>
                 </div>`;
             }).join('')
@@ -1157,13 +1158,18 @@
             allVehicles.find(doc => doc.metadata?.plate && doc.metadata.plate === stop.vehicle_plate) || null;
     }
 
+    function getVehicleInsuranceDocument(vehicleDoc) {
+        if (!vehicleDoc || vehicleDoc.document_type !== 'Паспорт ТС') return null;
+        return allOsago
+            .filter(doc => doc.metadata?.vehicle_document_id === String(vehicleDoc.id) || doc.metadata?.vehicle_doc_number === vehicleDoc.doc_number)
+            .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))[0] || null;
+    }
+
     function getVehicleInsuranceStatus(vehicleDoc) {
         if (!vehicleDoc) return 'Не определено';
         if (vehicleDoc.document_type === 'Договор аренды ТС') return 'Не требуется';
         if (vehicleDoc.document_type !== 'Паспорт ТС') return 'Не определено';
-        const policy = allOsago
-            .filter(doc => doc.metadata?.vehicle_document_id === String(vehicleDoc.id) || doc.metadata?.vehicle_doc_number === vehicleDoc.doc_number)
-            .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))[0];
+        const policy = getVehicleInsuranceDocument(vehicleDoc);
         return policy ? getVehicleDocumentStatus(policy) : 'Не оформлен';
     }
 
