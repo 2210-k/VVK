@@ -1040,7 +1040,19 @@
             const frozenDriver = s.status_snapshot?.driver_license;
             const statusElement = document.getElementById('stop-dl-status');
             if (statusElement) {
-                statusElement.textContent = frozenDriver?.label || 'Не зафиксировано (остановка закрыта до обновления)';
+                const snapshotDay = Number(s.status_snapshot?.game_day) || Number(s.game_day) || 1;
+                const frozenCategories = Array.isArray(frozenDriver?.categories) ? frozenDriver.categories : [];
+                const categoryText = frozenCategories.map(category => {
+                    const code = category?.cat;
+                    if (!code) return '';
+                    if (category.status === 'revoked' || category.revoked === true) return `${code} (аннулирована)`;
+                    const end = Number(category.end_day);
+                    if (Number.isFinite(end) && end > 0 && snapshotDay > end) return `${code} (недействительна)`;
+                    return category.end_day ? `${code} (до ${category.end_day} дня)` : code;
+                }).filter(Boolean).join(', ') || 'категории не указаны';
+                statusElement.textContent = frozenDriver
+                    ? `${frozenDriver.label} · Категории: ${categoryText}`
+                    : 'Не зафиксировано (остановка закрыта до обновления)';
                 statusElement.style.color = frozenDriver?.status === 'active' ? 'var(--success)' : 'var(--danger)';
             }
         }
