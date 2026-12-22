@@ -920,8 +920,9 @@
                 const label = doc.document_type === 'Договор кредита' ? 'Погашен' : 'Оплачен';
                 return `<span class="status-paid">${label}</span>`;
             }
-            if (doc.status === 'expired') return '<span class="status-expired">Срок истек</span>';
-            if (endDay && Number(globalCurrentDay) > Number(endDay)) return '<span class="status-expired">Срок истек</span>';
+            if (doc.status === 'replaced') return '<span class="status-expired">Заменён новым документом</span>';
+            if (doc.status === 'invalid' || doc.status === 'expired') return '<span class="status-expired">Недействителен</span>';
+            if (endDay && Number(globalCurrentDay) > Number(endDay)) return '<span class="status-expired">Недействителен</span>';
             return '<span class="status-active">Действителен</span>';
         }
 
