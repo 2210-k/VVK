@@ -745,7 +745,8 @@
                     <div style="display:flex;justify-content:space-between;gap:8px;"><span><b>${escapeHtml(v.metadata?.vehicle_name || v.document_type)}</b><br><small>№ ${escapeHtml(v.doc_number || '—')}</small></span><b>${escapeHtml(v.metadata?.plate || '—')}</b></div>
                     <div style="font-size:11px;margin-top:5px;color:${status === 'Действителен' ? 'var(--success)' : 'var(--danger)'};">Документ: ${escapeHtml(status)}</div>
                     <div style="font-size:11px;color:${insuranceStatus === 'Действителен' || insuranceStatus === 'Не требуется' ? 'var(--success)' : 'var(--danger)'};">ОСАГО: ${escapeHtml(insuranceStatus)}</div>
-                    <button class="btn btn-secondary btn-sm" style="margin-top:7px;" onclick="openActionDetail(${v.id})">Открыть документ</button>
+                    ${allOsago.find(policy => policy.metadata?.vehicle_document_id === String(v.id) || policy.metadata?.vehicle_doc_number === v.doc_number) ? `<button class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="openActionDetail(${allOsago.find(policy => policy.metadata?.vehicle_document_id === String(v.id) || policy.metadata?.vehicle_doc_number === v.doc_number).id})">Открыть полис ОСАГО</button>` : ''}
+                    <button class="btn btn-secondary btn-sm" style="margin-top:7px;" onclick="openActionDetail(${v.id})">Открыть документ ТС</button>
                 </div>`;
             }).join('')
             : '<div style="color:var(--text-muted); font-size:12px;">Документы на ТС не найдены</div>';
