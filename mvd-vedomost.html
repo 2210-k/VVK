@@ -931,9 +931,9 @@
             citizenDocs.forEach(d => {
                 sidebarHtml += `
                     <div class="sidebar-doc-item" onclick="openActionDetail(${d.id})">
-                        <b>${d.document_type}</b>
-                        <span>№ ${d.doc_number}</span><br>
-                        <span style="color:${d.status === 'active' ? 'var(--success)' : 'var(--danger)'};">${d.status === 'active' ? 'Активен' : 'Аннулирован'}</span>
+                        <b>${escapeHtml(d.document_type)}</b>
+                        <span>№ ${escapeHtml(d.doc_number)}</span><br>
+                        <span style="color:${getVehicleDocumentStatus(d) === 'Действителен' ? 'var(--success)' : 'var(--danger)'};">${escapeHtml(getVehicleDocumentStatus(d))}</span>
                     </div>
                 `;
             });
@@ -1174,7 +1174,7 @@
                 <div class="info-row" style="margin-bottom:12px;"><span class="info-label">Тип документа</span><span class="info-value">${doc.document_type}</span></div>
                 <div class="info-row" style="margin-bottom:12px;"><span class="info-label">Номер</span><span class="info-value">${doc.doc_number}</span></div>
                 <div class="info-row" style="margin-bottom:12px;"><span class="info-label">Дата создания</span><span class="info-value">${new Date(doc.created_at).toLocaleString()}</span></div>
-                <div class="info-row"><span class="info-label">Статус</span><span class="info-value" style="color:${doc.status === 'active' ? 'var(--success)' : 'var(--danger)'};">${doc.status === 'active' ? 'Действителен' : 'Аннулирован'}</span></div>
+                <div class="info-row"><span class="info-label">Статус</span><span class="info-value" style="color:${getVehicleDocumentStatus(doc) === 'Действителен' ? 'var(--success)' : 'var(--danger)'};">${escapeHtml(getVehicleDocumentStatus(doc))}</span></div>
             </div>
             <div style="display:flex; gap:12px;">
                 <button class="btn btn-primary" style="flex:1; justify-content:center;" onclick="viewPrivatePdf('${encodeURIComponent(doc.file_path)}')"><i class="fa-solid fa-eye"></i> Открыть PDF</button>
