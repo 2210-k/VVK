@@ -1134,6 +1134,7 @@
         const endDay = Number(doc.metadata?.end_day);
         if (doc.status === 'revoked') return 'Аннулирован';
         if (doc.status === 'replaced') return 'Заменён';
+        if (doc.status === 'paid') return 'Оплачен';
         if (doc.status === 'expired' || doc.status === 'invalid' || (Number.isFinite(endDay) && endDay > 0 && Number(globalCurrentDay) > endDay)) return 'Недействителен';
         return 'Действителен';
     }
