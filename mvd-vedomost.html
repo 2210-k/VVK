@@ -744,9 +744,9 @@
                 const insuranceStatus = getVehicleInsuranceStatus(v);
                 return `<div class="list-item" style="display:block; padding:10px 0;">
                     <div style="display:flex;justify-content:space-between;gap:8px;"><span><b>${escapeHtml(v.metadata?.vehicle_name || v.document_type)}</b><br><small>№ ${escapeHtml(v.doc_number || '—')}</small></span><b>${escapeHtml(v.metadata?.plate || '—')}</b></div>
-                    <div style="font-size:11px;margin-top:5px;color:${status === 'Действителен' ? 'var(--success)' : 'var(--danger)'};">Документ: ${escapeHtml(status)}</div>
-                    <div style="font-size:11px;color:${insuranceStatus === 'Действителен' || insuranceStatus === 'Не требуется' ? 'var(--success)' : 'var(--danger)'};">ОСАГО: ${escapeHtml(insuranceStatus)}</div>
-                    ${policy ? `<button class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="openActionDetail(${policy.id})">Открыть полис ОСАГО</button>` : ''}
+                    <div class="info-row" style="margin-top:8px;"><span class="info-label">Статус документа на ТС</span><b class="info-value" style="color:${status === 'Действителен' ? 'var(--success)' : 'var(--danger)'};">${escapeHtml(status)}</b></div>
+                    <div class="info-row"><span class="info-label">Статус ОСАГО</span><b class="info-value" style="color:${insuranceStatus === 'Действителен' || insuranceStatus === 'Не требуется' ? 'var(--success)' : 'var(--danger)'};">${escapeHtml(insuranceStatus)}</b></div>
+                    ${policy ? `<div class="info-row"><span class="info-label">Полис ОСАГО №</span><span class="info-value">${escapeHtml(policy.doc_number || '—')}</span></div><button class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="openActionDetail(${policy.id})">Открыть полис ОСАГО</button>` : ''}
                     <button class="btn btn-secondary btn-sm" style="margin-top:7px;" onclick="openActionDetail(${v.id})">Открыть документ ТС</button>
                 </div>`;
             }).join('')
