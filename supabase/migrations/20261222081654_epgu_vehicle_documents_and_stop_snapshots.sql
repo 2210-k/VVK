@@ -57,7 +57,7 @@ begin
 
     select current_day into v_day from public.app_settings where id = 1;
     v_day := coalesce(v_day, 1);
-    if coalesce(v_vehicle.metadata->>'end_day', '') ~ '^[0-9]+$' then
+    if coalesce(v_vehicle.metadata->>'end_day', '') <> '' and coalesce(v_vehicle.metadata->>'end_day', '') !~ '[^0-9]' then
       v_end_day := (v_vehicle.metadata->>'end_day')::integer;
       if v_day > v_end_day then
         raise exception 'Срок действия ПТС истёк. Оформить ОСАГО нельзя.';
@@ -174,7 +174,7 @@ begin
     if v_vehicle_found then
       v_vehicle_status := coalesce(v_vehicle.status, 'invalid');
       if v_vehicle_status = 'active'
-         and coalesce(v_vehicle.metadata->>'end_day', '') ~ '^[0-9]+$' then
+         and coalesce(v_vehicle.metadata->>'end_day', '') <> '' and coalesce(v_vehicle.metadata->>'end_day', '') !~ '[^0-9]' then
         v_vehicle_end_day := (v_vehicle.metadata->>'end_day')::integer;
         if v_day > v_vehicle_end_day then v_vehicle_status := 'expired'; end if;
       end if;
@@ -204,7 +204,7 @@ begin
       if v_insurance_found then
         v_insurance_status := coalesce(v_insurance.status, 'invalid');
         if v_insurance_status = 'active'
-           and coalesce(v_insurance.metadata->>'end_day', '') ~ '^[0-9]+$' then
+           and coalesce(v_insurance.metadata->>'end_day', '') <> '' and coalesce(v_insurance.metadata->>'end_day', '') !~ '[^0-9]' then
           v_insurance_end_day := (v_insurance.metadata->>'end_day')::integer;
           if v_day > v_insurance_end_day then v_insurance_status := 'expired'; end if;
         end if;
@@ -280,7 +280,7 @@ revoke all on function public.capture_mvd_stop_status_snapshot() from public;
     if v_vehicle_found then
       v_vehicle_status := coalesce(v_vehicle.status, 'invalid');
       if v_vehicle_status = 'active'
-         and coalesce(v_vehicle.metadata->>'end_day', '') ~ '^[0-9]+$' then
+         and coalesce(v_vehicle.metadata->>'end_day', '') <> '' and coalesce(v_vehicle.metadata->>'end_day', '') !~ '[^0-9]' then
         v_vehicle_end_day := (v_vehicle.metadata->>'end_day')::integer;
         if v_day > v_vehicle_end_day then v_vehicle_status := 'expired'; end if;
       end if;
@@ -310,7 +310,7 @@ revoke all on function public.capture_mvd_stop_status_snapshot() from public;
       if v_insurance_found then
         v_insurance_status := coalesce(v_insurance.status, 'invalid');
         if v_insurance_status = 'active'
-           and coalesce(v_insurance.metadata->>'end_day', '') ~ '^[0-9]+$' then
+           and coalesce(v_insurance.metadata->>'end_day', '') <> '' and coalesce(v_insurance.metadata->>'end_day', '') !~ '[^0-9]' then
           v_insurance_end_day := (v_insurance.metadata->>'end_day')::integer;
           if v_day > v_insurance_end_day then v_insurance_status := 'expired'; end if;
         end if;
@@ -390,7 +390,7 @@ revoke all on function public.capture_mvd_stop_status_snapshot() from public;
     if v_vehicle_found then
       v_vehicle_status := coalesce(v_vehicle.status, 'invalid');
       if v_vehicle_status = 'active'
-         and coalesce(v_vehicle.metadata->>'end_day', '') ~ '^[0-9]+$' then
+         and coalesce(v_vehicle.metadata->>'end_day', '') <> '' and coalesce(v_vehicle.metadata->>'end_day', '') !~ '[^0-9]' then
         v_vehicle_end_day := (v_vehicle.metadata->>'end_day')::integer;
         if v_day > v_vehicle_end_day then v_vehicle_status := 'expired'; end if;
       end if;
@@ -420,7 +420,7 @@ revoke all on function public.capture_mvd_stop_status_snapshot() from public;
       if v_insurance_found then
         v_insurance_status := coalesce(v_insurance.status, 'invalid');
         if v_insurance_status = 'active'
-           and coalesce(v_insurance.metadata->>'end_day', '') ~ '^[0-9]+$' then
+           and coalesce(v_insurance.metadata->>'end_day', '') <> '' and coalesce(v_insurance.metadata->>'end_day', '') !~ '[^0-9]' then
           v_insurance_end_day := (v_insurance.metadata->>'end_day')::integer;
           if v_day > v_insurance_end_day then v_insurance_status := 'expired'; end if;
         end if;
@@ -500,7 +500,7 @@ revoke all on function public.capture_mvd_stop_status_snapshot() from public;
     if v_vehicle_found then
       v_vehicle_status := coalesce(v_vehicle.status, 'invalid');
       if v_vehicle_status = 'active'
-         and coalesce(v_vehicle.metadata->>'end_day', '') ~ '^[0-9]+$' then
+         and coalesce(v_vehicle.metadata->>'end_day', '') <> '' and coalesce(v_vehicle.metadata->>'end_day', '') !~ '[^0-9]' then
         v_vehicle_end_day := (v_vehicle.metadata->>'end_day')::integer;
         if v_day > v_vehicle_end_day then v_vehicle_status := 'expired'; end if;
       end if;
@@ -530,7 +530,7 @@ revoke all on function public.capture_mvd_stop_status_snapshot() from public;
       if v_insurance_found then
         v_insurance_status := coalesce(v_insurance.status, 'invalid');
         if v_insurance_status = 'active'
-           and coalesce(v_insurance.metadata->>'end_day', '') ~ '^[0-9]+$' then
+           and coalesce(v_insurance.metadata->>'end_day', '') <> '' and coalesce(v_insurance.metadata->>'end_day', '') !~ '[^0-9]' then
           v_insurance_end_day := (v_insurance.metadata->>'end_day')::integer;
           if v_day > v_insurance_end_day then v_insurance_status := 'expired'; end if;
         end if;
@@ -604,7 +604,7 @@ revoke all on function public.capture_mvd_stop_status_snapshot() from public;
     if v_vehicle_found then
       v_vehicle_status := coalesce(v_vehicle.status, 'invalid');
       if v_vehicle_status = 'active'
-         and coalesce(v_vehicle.metadata->>'end_day', '') ~ '^[0-9]+$' then
+         and coalesce(v_vehicle.metadata->>'end_day', '') <> '' and coalesce(v_vehicle.metadata->>'end_day', '') !~ '[^0-9]' then
         v_vehicle_end_day := (v_vehicle.metadata->>'end_day')::integer;
         if v_day > v_vehicle_end_day then v_vehicle_status := 'expired'; end if;
       end if;
@@ -634,7 +634,7 @@ revoke all on function public.capture_mvd_stop_status_snapshot() from public;
       if v_insurance_found then
         v_insurance_status := coalesce(v_insurance.status, 'invalid');
         if v_insurance_status = 'active'
-           and coalesce(v_insurance.metadata->>'end_day', '') ~ '^[0-9]+$' then
+           and coalesce(v_insurance.metadata->>'end_day', '') <> '' and coalesce(v_insurance.metadata->>'end_day', '') !~ '[^0-9]' then
           v_insurance_end_day := (v_insurance.metadata->>'end_day')::integer;
           if v_day > v_insurance_end_day then v_insurance_status := 'expired'; end if;
         end if;
@@ -731,7 +731,7 @@ revoke all on function public.capture_mvd_stop_status_snapshot() from public;
     if v_vehicle_found then
       v_vehicle_status := coalesce(v_vehicle.status, 'invalid');
       if v_vehicle_status = 'active'
-         and coalesce(v_vehicle.metadata->>'end_day', '') ~ '^[0-9]+$' then
+         and coalesce(v_vehicle.metadata->>'end_day', '') <> '' and coalesce(v_vehicle.metadata->>'end_day', '') !~ '[^0-9]' then
         v_vehicle_end_day := (v_vehicle.metadata->>'end_day')::integer;
         if v_day > v_vehicle_end_day then v_vehicle_status := 'expired'; end if;
       end if;
@@ -761,7 +761,7 @@ revoke all on function public.capture_mvd_stop_status_snapshot() from public;
       if v_insurance_found then
         v_insurance_status := coalesce(v_insurance.status, 'invalid');
         if v_insurance_status = 'active'
-           and coalesce(v_insurance.metadata->>'end_day', '') ~ '^[0-9]+$' then
+           and coalesce(v_insurance.metadata->>'end_day', '') <> '' and coalesce(v_insurance.metadata->>'end_day', '') !~ '[^0-9]' then
           v_insurance_end_day := (v_insurance.metadata->>'end_day')::integer;
           if v_day > v_insurance_end_day then v_insurance_status := 'expired'; end if;
         end if;
