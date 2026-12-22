@@ -1161,7 +1161,6 @@
         if (!vehicleDoc) return 'Не определено';
         if (vehicleDoc.document_type === 'Договор аренды ТС') return 'Не требуется';
         if (vehicleDoc.document_type !== 'Паспорт ТС') return 'Не определено';
-        if (getVehicleDocumentStatus(vehicleDoc) !== 'Действителен') return 'Недействителен (ПТС недействителен)';
         const policy = allOsago
             .filter(doc => doc.metadata?.vehicle_document_id === String(vehicleDoc.id) || doc.metadata?.vehicle_doc_number === vehicleDoc.doc_number)
             .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))[0];
