@@ -453,7 +453,7 @@
     }
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
 
-    let allCitizens = [], allVehicles = [], allStops = [], allDocs = [];
+    let allCitizens = [], allVehicles = [], allOsago = [], allStops = [], allDocs = [];
     let currentStopId = null;
     let globalCurrentDay = 1;
 
@@ -512,15 +512,20 @@
             selCheck.add(new Option(name, c.id));
         });
 
-        // Загружаем активные ТС для выпадающего списка (ТОЧНО КАК В ГЕНЕРАТОРЕ ПОСТАНОВЛЕНИЯ)
+        // Загружаем всю историю документов на ТС: в реестре видны и истёкшие, а в выборе — только действительные.
         const { data: vehicles, error: vError } = await supabaseClient
             .from('documents')
-            .select('doc_number, document_type, metadata, patient_id') 
-            .in('document_type', ['Договор аренды ТС', 'Паспорт ТС'])
-            .eq('status', 'active');
-            
+            .select('*')
+            .in('document_type', ['Договор аренды ТС', 'Паспорт ТС']);
         if (vError) console.error("Ошибка загрузки ТС:", vError);
         allVehicles = vehicles || [];
+
+        const { data: insuranceDocs, error: insuranceError } = await supabaseClient
+            .from('documents')
+            .select('*')
+            .in('document_type', ['Страховой полис ОСАГО', 'ОСАГО']);
+        if (insuranceError) console.error("Ошибка загрузки ОСАГО:", insuranceError);
+        allOsago = insuranceDocs || [];
 
         await loadStops();
         showLoader(false);
@@ -730,10 +735,20 @@
         }
 
         const vList = document.getElementById('check-vehicles-list');
-        const vDocs = allVehicles.filter(v => v.patient_id === pid);
-        vList.innerHTML = vDocs.length 
-            ? vDocs.map(v => `<div class="list-item"><span>${v.metadata?.vehicle_name}</span><b>${v.metadata?.plate}</b></div>`).join('')
-            : '<div style="color:var(--text-muted); font-size:12px;">Нет активных ТС</div>';
+        const vDocs = allVehicles.filter(v => v.patient_id === pid)
+            .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+        vList.innerHTML = vDocs.length
+            ? vDocs.map(v => {
+                const status = getVehicleDocumentStatus(v);
+                const insuranceStatus = getVehicleInsuranceStatus(v);
+                return `<div class="list-item" style="display:block; padding:10px 0;">
+                    <div style="display:flex;justify-content:space-between;gap:8px;"><span><b>${escapeHtml(v.metadata?.vehicle_name || v.document_type)}</b><br><small>№ ${escapeHtml(v.doc_number || '—')}</small></span><b>${escapeHtml(v.metadata?.plate || '—')}</b></div>
+                    <div style="font-size:11px;margin-top:5px;color:${status === 'Действителен' ? 'var(--success)' : 'var(--danger)'};">Документ: ${escapeHtml(status)}</div>
+                    <div style="font-size:11px;color:${insuranceStatus === 'Действителен' || insuranceStatus === 'Не требуется' ? 'var(--success)' : 'var(--danger)'};">ОСАГО: ${escapeHtml(insuranceStatus)}</div>
+                    <button class="btn btn-secondary btn-sm" style="margin-top:7px;" onclick="openActionDetail(${v.id})">Открыть документ</button>
+                </div>`;
+            }).join('')
+            : '<div style="color:var(--text-muted); font-size:12px;">Документы на ТС не найдены</div>';
 
         const sList = document.getElementById('check-stops-list');
         const sDocs = allStops.filter(s => s.patient_id === pid);
@@ -945,7 +960,9 @@
                             <div class="info-row"><span class="info-label">Марка / Модель</span><span class="info-value">${s.vehicle_model}</span></div>
                             <div class="info-row"><span class="info-label">Цвет</span><span class="info-value">${s.vehicle_color}</span></div>
                             <div class="info-row"><span class="info-label">Госномер</span><span class="info-value"><span class="plate-badge">${s.vehicle_plate}</span></span></div>
-                            <div class="info-row"><span class="info-label">Документ на ТС</span><span class="info-value">${s.vehicle_doc_number}</span></div>
+                            <div class="info-row"><span class="info-label">Документ на ТС</span><span class="info-value">${escapeHtml(s.vehicle_doc_number || '—')}</span></div>
+                            <div class="info-row"><span class="info-label">Статус документа</span><span class="info-value" style="color:${s.status === 'closed' ? (s.status_snapshot?.vehicle_document?.status === 'active' ? 'var(--success)' : 'var(--danger)') : (getVehicleDocumentForStop(s) && getVehicleDocumentStatus(getVehicleDocumentForStop(s)) === 'Действителен' ? 'var(--success)' : 'var(--danger)')};">${escapeHtml(s.status === 'closed' ? (s.status_snapshot?.vehicle_document?.label || 'Не зафиксировано (старая остановка)') : (getVehicleDocumentForStop(s) ? getVehicleDocumentStatus(getVehicleDocumentForStop(s)) : 'Не найден'))}</span></div>
+                            <div class="info-row"><span class="info-label">ОСАГО</span><span class="info-value" style="color:${s.status === 'closed' ? (['active','not_required'].includes(s.status_snapshot?.osago?.status) ? 'var(--success)' : 'var(--danger)') : (['Действителен','Не требуется'].includes(getVehicleInsuranceStatus(getVehicleDocumentForStop(s))) ? 'var(--success)' : 'var(--danger)')};">${escapeHtml(s.status === 'closed' ? (s.status_snapshot?.osago?.label || 'Не зафиксировано (старая остановка)') : (getVehicleDocumentForStop(s) ? getVehicleInsuranceStatus(getVehicleDocumentForStop(s)) : 'Не определено'))}</span></div>
                         </div>
                     </div>
 
@@ -1006,6 +1023,14 @@
 
         document.getElementById('detail-stop-content').innerHTML = html;
         renderDriverLicenseStatus(p, 'stop-dl-status');
+        if (s.status === 'closed') {
+            const frozenDriver = s.status_snapshot?.driver_license;
+            const statusElement = document.getElementById('stop-dl-status');
+            if (statusElement) {
+                statusElement.textContent = frozenDriver?.label || 'Не зафиксировано (остановка закрыта до обновления)';
+                statusElement.style.color = frozenDriver?.status === 'active' ? 'var(--success)' : 'var(--danger)';
+            }
+        }
     }
 
     // Единый формат статуса ВУ для проверки гражданина и карточки остановки.
@@ -1092,6 +1117,31 @@
             : 'var(--danger)';
     }
 
+    function getVehicleDocumentStatus(doc) {
+        if (!doc) return 'Не найден';
+        const endDay = Number(doc.metadata?.end_day);
+        if (doc.status === 'revoked') return 'Аннулирован';
+        if (doc.status === 'replaced') return 'Заменён';
+        if (doc.status === 'expired' || doc.status === 'invalid' || (Number.isFinite(endDay) && endDay > 0 && Number(globalCurrentDay) > endDay)) return 'Недействителен';
+        return 'Действителен';
+    }
+
+    function getVehicleDocumentForStop(stop) {
+        return allVehicles.find(doc => doc.doc_number === stop.vehicle_doc_number) ||
+            allVehicles.find(doc => doc.metadata?.plate && doc.metadata.plate === stop.vehicle_plate) || null;
+    }
+
+    function getVehicleInsuranceStatus(vehicleDoc) {
+        if (!vehicleDoc) return 'Не определено';
+        if (vehicleDoc.document_type === 'Договор аренды ТС') return 'Не требуется';
+        if (vehicleDoc.document_type !== 'Паспорт ТС') return 'Не определено';
+        if (getVehicleDocumentStatus(vehicleDoc) !== 'Действителен') return 'Недействителен (ПТС недействителен)';
+        const policy = allOsago
+            .filter(doc => doc.metadata?.vehicle_document_id === String(vehicleDoc.id) || doc.metadata?.vehicle_doc_number === vehicleDoc.doc_number)
+            .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))[0];
+        return policy ? getVehicleDocumentStatus(policy) : 'Не оформлен';
+    }
+
     function addAction(url) {
         const s = allStops.find(x => x.id === currentStopId);
         window.location.href = `${url}?org=2&stop_id=${s.id}&patient_id=${s.patient_id}`;
@@ -1168,14 +1218,15 @@
         // Заполняем выпадающий список машин после загрузки данных
         const sel = document.getElementById('stop-vehicle-doc-select');
         sel.innerHTML = '<option value="">-- Загрузка или ручной ввод --</option>';
-        allVehicles.forEach(doc => {
+        allVehicles.filter(doc => getVehicleDocumentStatus(doc) === 'Действителен').forEach(doc => {
             let fio = 'В архиве';
             if (doc.patient_id) {
                 const c = allCitizens.find(x => x.id === doc.patient_id);
                 if (c) fio = `${c.first_name} ${c.patronymic || ''}`.trim();
             }
             const vName = doc.metadata?.vehicle_name ? ` - ${doc.metadata.vehicle_name}` : '';
-            const label = `${doc.doc_number} (${fio})${vName}`;
+            const plate = doc.metadata?.plate ? ` · ${doc.metadata.plate}` : '';
+            const label = `${doc.doc_number} (${fio})${vName}${plate}`;
             sel.add(new Option(label, doc.doc_number));
         });
         initVehicleAutocomplete();
