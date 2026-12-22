@@ -1076,7 +1076,7 @@
             category.cat &&
             category.status !== 'revoked' &&
             category.revoked !== true &&
-            true
+            (!Number.isFinite(Number(category.end_day)) || Number(category.end_day) <= 0 || day <= Number(category.end_day))
         );
         const revokedCategories = categories.filter(category =>
             category && category.cat && (category.status === 'revoked' || category.revoked === true)
@@ -1124,7 +1124,7 @@
         const element = document.getElementById(elementId);
         if (!element) return;
         element.textContent = getDriverLicenseStatusText(profile);
-        element.style.color = (activeCategories.length > 0 && profile?.driver_license_status === 'valid')
+        element.style.color = element.textContent.startsWith('Действителен')
             ? 'var(--success)'
             : 'var(--danger)';
     }
