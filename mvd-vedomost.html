@@ -1046,7 +1046,9 @@
                 const categoryText = frozenCategories.map(category => {
                     const code = category?.cat;
                     if (!code) return '';
-                    if (category.status === 'revoked' || category.revoked === true) return `${code} (аннулирована)`;
+                    const markedRevoked = category.status === 'revoked' || category.revoked === true;
+                    const revokedDay = Number(category.revoked_day);
+                    if (markedRevoked && (!Number.isFinite(revokedDay) || revokedDay <= 0 || snapshotDay >= revokedDay)) return `${code} (аннулирована)`;
                     const end = Number(category.end_day);
                     if (Number.isFinite(end) && end > 0 && snapshotDay > end) return `${code} (недействительна)`;
                     return category.end_day ? `${code} (до ${category.end_day} дня)` : code;
@@ -1085,15 +1087,19 @@
         }
 
         const day = Number(globalCurrentDay) || 1;
+        const isRevokedAtDay = category => {
+            const markedRevoked = category?.status === 'revoked' || category?.revoked === true;
+            const revokedDay = Number(category?.revoked_day);
+            return markedRevoked && (!Number.isFinite(revokedDay) || revokedDay <= 0 || day >= revokedDay);
+        };
         const activeCategories = categories.filter(category =>
             category &&
             category.cat &&
-            category.status !== 'revoked' &&
-            category.revoked !== true &&
+            !isRevokedAtDay(category) &&
             (!Number.isFinite(Number(category.end_day)) || Number(category.end_day) <= 0 || day <= Number(category.end_day))
         );
         const revokedCategories = categories.filter(category =>
-            category && category.cat && (category.status === 'revoked' || category.revoked === true)
+            category && category.cat && isRevokedAtDay(category)
         );
         const hasStatus = typeof profile.driver_license_status === 'string' &&
             profile.driver_license_status.trim() !== '';
@@ -1102,14 +1108,16 @@
         if (!hasStatus && !hasCategoryData) return 'Статус и категории не указаны';
 
         let statusText = 'Недействителен';
-        if (profile.driver_license_status === 'revoked') {
-            statusText = 'Аннулирован';
-        } else if (hasCategoryData && activeCategories.length === 0 && revokedCategories.length > 0) {
+        if (hasCategoryData && activeCategories.length > 0) {
+            statusText = 'Действителен';
+        } else if (hasCategoryData && revokedCategories.length > 0) {
             statusText = 'Категории аннулированы';
+        } else if (profile.driver_license_status === 'revoked') {
+            statusText = 'Аннулирован';
         } else if (profile.driver_license_status === 'expired' ||
                    (hasCategoryData && activeCategories.length === 0)) {
             statusText = 'Срок действия истёк';
-        } else if (profile.driver_license_status === 'valid' && activeCategories.length > 0) {
+        } else if (profile.driver_license_status === 'valid' && !hasCategoryData) {
             statusText = 'Действителен';
         } else if (profile.driver_license_status === 'invalid') {
             statusText = 'Недействителен';
